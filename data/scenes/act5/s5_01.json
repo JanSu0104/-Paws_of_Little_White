@@ -1,0 +1,9 @@
+{
+  "scene_id": "s5_01",
+  "act": 5,
+  "title": "寒冬来临",
+  "location": "城市街道",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s5_02"
+}

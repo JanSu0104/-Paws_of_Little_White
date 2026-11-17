@@ -1,0 +1,9 @@
+{
+  "scene_id": "s2_02",
+  "act": 2,
+  "title": "公园的流浪猫们",
+  "location": "公园",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s2_03"
+}

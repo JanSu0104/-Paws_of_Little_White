@@ -1,0 +1,9 @@
+{
+  "scene_id": "s5_03",
+  "act": 5,
+  "title": "窗户开了",
+  "location": "居民区",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s6_01"
+}

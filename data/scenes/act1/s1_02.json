@@ -1,0 +1,31 @@
+{
+  "id": "s1_02",
+  "act": 1,
+  "cam": "echo",
+  "day": 1,
+  "time": "傍晚",
+  "bg": "building_night",
+  "visual": "🪟",
+  "speaker": "回照",
+  "beats": [
+    "（窗框构图，画面四边留暗角）",
+    "楼上的窗后，有个人恰好看到了这一幕。"
+  ],
+  "variants": [
+    {
+      "condition": {"flags": ["peeked"]},
+      "text": [
+        "他的手搭在窗帘上，停了一会儿。",
+        "窗帘没有拉严，留了一条缝。"
+      ]
+    },
+    {
+      "condition": {"flags_not": ["peeked"]},
+      "text": [
+        "他皱了皱眉。",
+        "窗帘拉上了。"
+      ]
+    }
+  ],
+  "next": "s1_03"
+}

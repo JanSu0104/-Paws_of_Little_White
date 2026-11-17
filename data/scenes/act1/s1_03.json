@@ -1,0 +1,33 @@
+{
+  "id": "s1_03",
+  "act": 1,
+  "cam": "cat",
+  "day": 1,
+  "time": "夜",
+  "bg": "alley_night",
+  "visual": "🗑️",
+  "speaker": "小白",
+  "beats": [
+    "（后巷，垃圾桶旁）",
+    "肚子很饿。",
+    "垃圾桶里有食物的味道。"
+  ],
+  "choices": [
+    {
+      "text": "翻找",
+      "hint": "体力−10，获得食物",
+      "effects": {
+        "vars": {"stamina": -10}
+      },
+      "next": "s1_04"
+    },
+    {
+      "text": "忍着",
+      "hint": "体力−20",
+      "effects": {
+        "vars": {"stamina": -20}
+      },
+      "next": "s1_04"
+    }
+  ]
+}

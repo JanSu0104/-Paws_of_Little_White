@@ -1,0 +1,9 @@
+{
+  "scene_id": "s3_03",
+  "act": 3,
+  "title": "被救助的经历",
+  "location": "救助站",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s4_01"
+}

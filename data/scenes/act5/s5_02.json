@@ -1,0 +1,9 @@
+{
+  "scene_id": "s5_02",
+  "act": 5,
+  "title": "寻找庇护所",
+  "location": "城市街道",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s5_03"
+}

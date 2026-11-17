@@ -1,0 +1,9 @@
+{
+  "scene_id": "s3_02",
+  "act": 3,
+  "title": "撑伞的瞬间",
+  "location": "城市街道",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s3_03"
+}

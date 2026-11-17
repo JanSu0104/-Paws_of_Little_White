@@ -1,0 +1,9 @@
+{
+  "scene_id": "s3_01",
+  "act": 3,
+  "title": "早餐铺的阿姨",
+  "location": "早餐铺",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s3_02"
+}

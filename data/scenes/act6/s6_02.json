@@ -1,0 +1,9 @@
+{
+  "scene_id": "s6_02",
+  "act": 6,
+  "title": "带领猫群",
+  "location": "公园",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s6_03"
+}

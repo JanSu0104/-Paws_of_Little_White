@@ -1,0 +1,9 @@
+{
+  "scene_id": "s2_01",
+  "act": 2,
+  "title": "陌生的街道",
+  "location": "城市街道",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s2_02"
+}

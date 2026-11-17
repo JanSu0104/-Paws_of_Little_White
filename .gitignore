@@ -1,0 +1,36 @@
+# Godot 4 .gitignore
+
+# Godot-specific ignores
+.godot/
+export.cfg
+export_presets.cfg
+
+# Imported resources (optional - uncomment if you want to ignore imported assets)
+# *.import
+
+# OS-specific ignores
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE ignores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build outputs
+build/
+dist/
+*.exe
+*.dmg
+*.x86_64
+*.arm64
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp

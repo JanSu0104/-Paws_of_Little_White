@@ -1,0 +1,36 @@
+{
+  "id": "s1_01",
+  "act": 1,
+  "cam": "cat",
+  "day": 1,
+  "time": "傍晚",
+  "bg": "entrance_dusk",
+  "visual": "📦",
+  "speaker": "小白",
+  "beats": [
+    "（纸箱内部，昏暗）",
+    "汽车的声音远去了。",
+    "纸箱被放在地上。很大，很空。",
+    "它探出头——城市很大，它很小。"
+  ],
+  "choices": [
+    {
+      "text": "探出头",
+      "hint": "野性−5，心软 +10（被窗后的人看见）",
+      "effects": {
+        "vars": {"wild": -5},
+        "npc": {"heart": 10},
+        "flags_add": ["peeked"]
+      },
+      "next": "s1_02"
+    },
+    {
+      "text": "缩回箱底",
+      "hint": "野性 +5",
+      "effects": {
+        "vars": {"wild": 5}
+      },
+      "next": "s1_02"
+    }
+  ]
+}

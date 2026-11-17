@@ -1,0 +1,9 @@
+{
+  "scene_id": "s4_03",
+  "act": 4,
+  "title": "信任的门槛",
+  "location": "城市街道",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s5_01"
+}

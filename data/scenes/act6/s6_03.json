@@ -1,0 +1,9 @@
+{
+  "scene_id": "s6_03",
+  "act": 6,
+  "title": "最终的选择",
+  "location": "城市街道",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s7_01"
+}

@@ -1,0 +1,9 @@
+{
+  "scene_id": "s2_03",
+  "act": 2,
+  "title": "第一次觅食",
+  "location": "公园",
+  "season": "winter",
+  "dialogues": [],
+  "next_scene": "s3_01"
+}
