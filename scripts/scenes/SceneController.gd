@@ -1,5 +1,3 @@
-## 场景控制器基类
-## 管理单个场景的对话显示、选项处理和状态变化
 class_name SceneController
 extends Control
 
@@ -9,9 +7,11 @@ signal choice_made(choice_index: int)
 @export var scene_id: String = ""
 
 var scene_data: Dictionary = {}
-var current_dialogue_index: int = 0
-var dialogue_queue: Array = []
+var beat_index: int = 0
+var beats: Array = []
+var current_choices: Array = []
 var is_waiting_input: bool = false
+var is_showing_choices: bool = false
 
 @onready var dialogue_label: RichTextLabel = $DialoguePanel/DialogueText
 @onready var choice_container: VBoxContainer = $ChoicePanel/ChoiceList
@@ -20,41 +20,41 @@ var is_waiting_input: bool = false
 
 
 func _ready() -> void:
+	scene_finished.connect(_on_scene_finished)
 	_load_scene_data()
-	_show_next_dialogue()
+	_show_next_beat()
 
 
 func _load_scene_data() -> void:
-	scene_data = DataLoader.load_scene(scene_id)
+	scene_data = GameManager.get_scene_data(scene_id)
 	if scene_data.is_empty():
 		push_error("Failed to load scene: " + scene_id)
 		return
-	dialogue_queue = scene_data.get("dialogues", []).duplicate()
+	beats = scene_data.get("beats", []).duplicate()
+	current_choices = scene_data.get("choices", []).duplicate()
+	beat_index = 0
 
 
-func _show_next_dialogue() -> void:
-	if dialogue_queue.is_empty():
-		_on_scene_complete()
+func _show_next_beat() -> void:
+	if is_showing_choices:
 		return
 
-	var dialogue = dialogue_queue[0]
-	dialogue_queue.pop_front()
+	if beat_index >= beats.size():
+		if current_choices.size() > 0:
+			_show_choices(current_choices)
+		else:
+			_on_scene_complete()
+		return
 
-	# 显示说话人
-	var speaker = dialogue.get("speaker", "")
-	speaker_label.text = speaker
-	speaker_label.visible = speaker != ""
+	var text = beats[beat_index]
+	beat_index += 1
 
-	# 逐字显示对话
-	dialogue_label.text = dialogue.get("text", "")
-	_animate_text(dialogue_label.text)
+	speaker_label.text = scene_data.get("speaker", "")
+	speaker_label.visible = speaker_label.text != ""
 
-	# 如果有选项，显示选项
-	var choices = dialogue.get("choices", [])
-	if choices.size() > 0:
-		_show_choices(choices)
-	else:
-		is_waiting_input = true
+	dialogue_label.text = ""
+	_animate_text(text)
+	is_waiting_input = true
 
 
 func _animate_text(full_text: String) -> void:
@@ -68,11 +68,9 @@ func _set_text(length: int, full_text: String) -> void:
 
 
 func _show_choices(choices: Array) -> void:
-	# 清除旧选项
 	for child in choice_container.get_children():
 		child.queue_free()
 
-	# 创建选项按钮
 	for i in choices.size():
 		var choice = choices[i]
 		var btn = Button.new()
@@ -81,33 +79,54 @@ func _show_choices(choices: Array) -> void:
 		choice_container.add_child(btn)
 
 	choice_container.visible = true
+	is_showing_choices = true
+	is_waiting_input = false
 
 
 func _on_choice_pressed(index: int) -> void:
 	choice_container.visible = false
-	var choices = scene_data.get("dialogues", [])[current_dialogue_index].get("choices", [])
-	if index < choices.size():
-		var choice = choices[index]
-		# 应用效果
+	is_showing_choices = false
+
+	if index < current_choices.size():
+		var choice = current_choices[index]
 		var effects = choice.get("effects", {})
 		GameManager.apply_choice_effects(effects)
-		# 设置标记
-		var flags = choice.get("set_flags", {})
-		for flag_name in flags:
-			GameManager.set_flag(flag_name, flags[flag_name])
-
-	choice_made.emit(index)
-	is_waiting_input = true
+		var next_id = choice.get("next", "")
+		choice_made.emit(index)
+		scene_finished.emit(next_id)
 
 
 func _input(event: InputEvent) -> void:
 	if not is_waiting_input:
 		return
 	if event is InputEventMouseButton and event.pressed:
-		current_dialogue_index += 1
-		_show_next_dialogue()
+		_show_next_beat()
 
 
 func _on_scene_complete() -> void:
-	var next_id = scene_data.get("next_scene", "")
+	var next_id = scene_data.get("next", "")
 	scene_finished.emit(next_id)
+
+
+func _on_scene_finished(next_scene_id: String) -> void:
+	if next_scene_id == "" or next_scene_id == "ending_demo":
+		# 到达结局或演示结束
+		var ending_id = EndingJudge.judge(GameManager.state, GameManager.endings_data)
+		var ending_info = EndingJudge.get_ending_info(ending_id)
+		# TODO: 显示结局画面
+		print("结局: ", ending_info.get("title", ending_id))
+		return
+
+	var next_path = _get_scene_path(next_scene_id)
+	if next_path != "" and ResourceLoader.exists(next_path):
+		get_tree().change_scene_to_file(next_path)
+	else:
+		push_warning("Scene not found: " + next_scene_id + " (path: " + next_path + ")")
+
+
+func _get_scene_path(sid: String) -> String:
+	var parts = sid.split("_")
+	if parts.size() == 2:
+		var act_num = parts[0].substr(1)
+		return "res://scenes/act%s/%s.tscn" % [act_num, sid]
+	return ""

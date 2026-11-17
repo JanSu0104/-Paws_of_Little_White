@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3 uid="uid://main_scene"]
+[gd_scene load_steps=2 format=3 uid="uid://cwjnieid4hwsf"]
 
-[ext_resource type="Script" path="res://scripts/ui/MainMenuUI.gd" id="1"]
+[ext_resource type="Script" uid="uid://klkadrfbefue" path="res://scripts/ui/MainMenuUI.gd" id="1"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -16,6 +16,8 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 color = Color(0.1, 0.08, 0.12, 1)
 
 [node name="TitleLabel" type="Label" parent="."]
@@ -27,6 +29,7 @@ offset_left = -80.0
 offset_top = 20.0
 offset_right = 80.0
 offset_bottom = 50.0
+grow_horizontal = 2
 text = "小白：流浪猫生存物语"
 horizontal_alignment = 1
 
@@ -41,6 +44,8 @@ offset_left = -50.0
 offset_top = -40.0
 offset_right = 50.0
 offset_bottom = 60.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="StartButton" type="Button" parent="VBox"]
 layout_mode = 2

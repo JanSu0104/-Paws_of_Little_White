@@ -1,15 +1,11 @@
-# scripts/core/GameManager.gd
 extends Node
-
-# 游戏管理器（单例）
-# 管理游戏状态、场景数据、变量和标记
 
 signal game_started
 signal scene_changed(scene_id: String)
 signal ending_reached(ending_id: String)
 signal health_zero
+signal variable_changed(var_name: String, old_val: int, new_val: int)
 
-# 游戏状态
 var state: Dictionary = {
 	"meta": {
 		"version": "2.1",
@@ -37,7 +33,6 @@ var state: Dictionary = {
 	"ending_gallery": []
 }
 
-# 场景数据缓存
 var scenes_data: Dictionary = {}
 var endings_data: Array = []
 
@@ -51,59 +46,58 @@ func reset_state():
 	state.meta.cam = "cat"
 	state.meta.day = 1
 	state.meta.timestamp = 0
-	
 	state.vars.stamina = 70
 	state.vars.health = 100
 	state.vars.trust = 10
 	state.vars.wild = 30
-	
 	state.npc.heart = 0
 	state.flags.clear()
 	state.counts.pack_bond = 0
 	state.counts.exploration = 0
 	state.history.clear()
 
+func start_new_game():
+	reset_state()
+	game_started.emit()
+
 func load_all_data():
-	var loader = DataLoader.new()
-	scenes_data = loader.load_scenes()
-	endings_data = loader.load_endings()
+	scenes_data = DataLoader.load_scenes()
+	endings_data = DataLoader.load_endings()
 
 func apply_choice_effects(effects: Dictionary):
-	# 应用变量变化
 	if effects.has("vars"):
 		for key in effects.vars:
 			if state.vars.has(key):
+				var old_val = state.vars[key]
 				state.vars[key] = clamp(
 					state.vars[key] + effects.vars[key],
 					0, 100
 				)
-	
-	# 应用 NPC 数值变化
+				variable_changed.emit(key, old_val, state.vars[key])
+
 	if effects.has("npc"):
 		for key in effects.npc:
 			if state.npc.has(key):
+				var old_val = state.npc[key]
 				state.npc[key] = clamp(
 					state.npc[key] + effects.npc[key],
 					0, 100
 				)
-	
-	# 添加标记
+				variable_changed.emit("heart", old_val, state.npc[key])
+
 	if effects.has("flags_add"):
 		for flag in effects.flags_add:
 			if not flag in state.flags:
 				state.flags.append(flag)
-	
-	# 移除标记
+
 	if effects.has("flags_remove"):
 		for flag in effects.flags_remove:
 			if flag in state.flags:
 				state.flags.erase(flag)
-	
-	# 检查即时触发
+
 	check_immediate_triggers()
 
 func check_immediate_triggers():
-	# 健康归零 → 强制死亡结局
 	if state.vars.health <= 0:
 		health_zero.emit()
 		ending_reached.emit("death")
@@ -113,31 +107,37 @@ func get_scene_data(scene_id: String) -> Dictionary:
 		return scenes_data[scene_id]
 	return {}
 
+func has_flag(flag: String) -> bool:
+	return flag in state.flags
+
+func set_flag(flag: String, value: bool):
+	if value and not flag in state.flags:
+		state.flags.append(flag)
+	elif not value and flag in state.flags:
+		state.flags.erase(flag)
+
 func check_scene_unlock(scene_data: Dictionary) -> bool:
 	if not scene_data.has("unlock"):
 		return true
-	
+
 	var unlock = scene_data.unlock
-	
-	# 检查标记
+
 	if unlock.has("flags"):
 		for flag in unlock.flags:
 			if not flag in state.flags:
 				return false
-	
-	# 检查变量
+
 	if unlock.has("vars"):
 		for key in unlock.vars:
 			var condition = unlock.vars[key]
 			if not check_variable_condition(key, condition):
 				return false
-	
-	# 检查心软
+
 	if unlock.has("heart"):
 		var condition = unlock.heart
 		if not check_heart_condition(condition):
 			return false
-	
+
 	return true
 
 func check_variable_condition(var_name: String, condition: String) -> bool:
@@ -175,5 +175,4 @@ func record_history(scene_id: String, choice: String, effects: Dictionary):
 	state.meta.timestamp += 1
 
 func determine_ending() -> String:
-	var judge = EndingJudge.new()
-	return judge.judge(state, endings_data)
+	return EndingJudge.judge(state, endings_data)

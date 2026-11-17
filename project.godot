@@ -13,8 +13,15 @@ config_version=5
 config/name="小白：流浪猫生存物语"
 config/description="一只被人类遗弃的小猫，如何在陌生的城市里独自生存，最终找到属于自己的归宿"
 run/main_scene="res://scenes/main_menu.tscn"
-config/features=PackedStringArray("4.0", "GL Compatibility")
+config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+GameManager="*res://scripts/core/GameManager.gd"
+StateManager="*res://scripts/core/StateManager.gd"
+EventBus="*res://scripts/core/EventBus.gd"
+DataLoader="*res://scripts/data/DataLoader.gd"
 
 [display]
 
@@ -25,13 +32,6 @@ window/stretch/aspect="expand"
 
 [rendering]
 
+textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
-
-[autoload]
-
-GameManager="*res://scripts/core/GameManager.gd"
-StateManager="*res://scripts/core/StateManager.gd"
-EventBus="*res://scripts/core/EventBus.gd"
-DataLoader="*res://scripts/data/DataLoader.gd"

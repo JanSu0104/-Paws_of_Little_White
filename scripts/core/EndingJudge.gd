@@ -1,70 +1,92 @@
-## 结局判定器
-## 根据累积变量和标记判定玩家进入哪个结局
 class_name EndingJudge
 extends RefCounted
 
-# 结局ID常量
-const ENDING_HEAVEN = "ending_heaven"
-const ENDING_HOME = "ending_home"
-const ENDING_FREE = "ending_free"
-const ENDING_TRUST = "ending_trust"
-const ENDING_WILD = "ending_wild"
-const ENDING_GUARDIAN = "ending_guardian"
-const ENDING_LONE = "ending_lone"
-const ENDING_MEMORY = "ending_memory"
-const ENDING_DEATH = "ending_death"
-
-# 心软度阈值
 const HEART_UMBRELLA = 25
 const HEART_SAVED = 40
 const HEART_WINDOW = 55
 const HEART_HELP = 70
 
 
-## 判定结局，传入当前状态字典，返回结局ID
-static func judge(state: Dictionary) -> String:
-	var hp = state.get("hp", 0)
-	var health = state.get("health", 0)
-	var trust = state.get("trust", 0)
-	var wild = state.get("wildness", 0)
-	var heart = state.get("heart_softness", 0)
-	var flags = state.get("flags", {})
+static func judge(state: Dictionary, endings_data: Array) -> String:
+	var stamina = state.vars.get("stamina", 0)
+	var health = state.vars.get("health", 0)
+	var trust = state.vars.get("trust", 0)
+	var wild = state.vars.get("wild", 0)
+	var heart = state.npc.get("heart", 0)
+	var flags = state.flags
 
-	# 死亡判定优先
-	if hp <= 0 or health <= 0:
-		return ENDING_DEATH
+	if health <= 0 or stamina <= 0:
+		return "death"
 
-	# 信任线（信任 ≥ 60）
-	if trust >= 60:
-		if heart >= HEART_HELP and flags.get("called_help", false):
-			return ENDING_HEAVEN
-		if flags.get("granny_adopt", false):
-			return ENDING_HOME
-		if heart >= HEART_WINDOW and flags.get("opened_window", false):
-			return ENDING_TRUST
-		return ENDING_GUARDIAN
+	var sorted_endings = endings_data.duplicate()
+	sorted_endings.sort_custom(func(a, b): return a.get("priority", 0) > b.get("priority", 0))
 
-	# 野性线（野性 ≥ 50）
-	if wild >= 50:
-		if flags.get("led_colony", false):
-			return ENDING_WILD
-		if flags.get("fear_human", false):
-			return ENDING_LONE
-		return ENDING_MEMORY
+	for ending in sorted_endings:
+		if _check_conditions(ending, trust, wild, heart, flags):
+			return ending.id
 
-	# 自由线（默认）
-	return ENDING_FREE
+	return "survivor"
 
 
-## 获取结局详细信息
+static func _check_conditions(ending: Dictionary, trust: int, wild: int, heart: int, flags: Array) -> bool:
+	var conditions = ending.get("conditions", {})
+	if conditions.is_empty():
+		return true
+
+	var flags_required = conditions.get("flags_required", [])
+	for flag in flags_required:
+		if not flag in flags:
+			return false
+
+	var flags_forbidden = conditions.get("flags_forbidden", [])
+	for flag in flags_forbidden:
+		if flag in flags:
+			return false
+
+	var vars_conditions = conditions.get("vars", {})
+	for var_name in vars_conditions:
+		var condition = vars_conditions[var_name]
+		var value = 0
+		if var_name == "trust":
+			value = trust
+		elif var_name == "wild":
+			value = wild
+		elif var_name == "heart":
+			value = heart
+		elif var_name == "health":
+			value = GameManager.state.vars.get("health", 0)
+		elif var_name == "stamina":
+			value = GameManager.state.vars.get("stamina", 0)
+		if not _evaluate_condition(value, condition):
+			return false
+
+	return true
+
+
+static func _evaluate_condition(value: int, condition: String) -> bool:
+	if condition.begins_with(">="):
+		return value >= condition.substr(2).to_int()
+	elif condition.begins_with("<="):
+		return value <= condition.substr(2).to_int()
+	elif condition.begins_with(">"):
+		return value > condition.substr(1).to_int()
+	elif condition.begins_with("<"):
+		return value < condition.substr(1).to_int()
+	elif condition.begins_with("=="):
+		return value == condition.substr(2).to_int()
+	elif condition.begins_with("!="):
+		return value != condition.substr(2).to_int()
+	return false
+
+
 static func get_ending_info(ending_id: String) -> Dictionary:
-	var endings_data = DataLoader.load_endings()
-	if endings_data.has(ending_id):
-		return endings_data[ending_id]
+	var endings_data = GameManager.endings_data
+	for ending in endings_data:
+		if ending.get("id", "") == ending_id:
+			return ending
 	return {}
 
 
-## 检查心软度是否触发特定事件
 static func check_heart_threshold(heart_value: int) -> Array:
 	var unlocked = []
 	if heart_value >= HEART_UMBRELLA:

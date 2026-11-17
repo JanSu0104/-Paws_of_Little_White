@@ -30,7 +30,7 @@ func refresh_slots() -> void:
 	for child in slot_container.get_children():
 		child.queue_free()
 
-	for i in range(StateManager.MAX_SLOTS):
+	for i in range(StateManager.MAX_SAVE_SLOTS):
 		var slot_data = StateManager.get_slot_info(i)
 		var btn = _create_slot_button(i, slot_data)
 		slot_container.add_child(btn)

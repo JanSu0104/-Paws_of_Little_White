@@ -1,8 +1,6 @@
-[gd_scene load_steps=4 format=3 uid="uid://s1_01_scene"]
+[gd_scene load_steps=2 format=3 uid="uid://cpipp3elh5on7"]
 
-[ext_resource type="Script" path="res://scripts/scenes/SceneController.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/ui/DialogueUI.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/ui/ChoiceUI.gd" id="3"]
+[ext_resource type="Script" uid="uid://w3i7d3r5nt88" path="res://scripts/scenes/SceneController.gd" id="1"]
 
 [node name="S1_01" type="Control"]
 layout_mode = 3

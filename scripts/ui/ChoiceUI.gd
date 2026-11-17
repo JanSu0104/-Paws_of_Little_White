@@ -74,11 +74,14 @@ func _on_choice_pressed(index: int) -> void:
 ## 隐藏选项
 func hide_choices() -> void:
 	is_showing = false
+	if not is_instance_valid(choice_panel):
+		return
 	var tween = create_tween()
 	tween.tween_property(choice_panel, "modulate:a", 0.0, 0.15)
 	await tween.finished
-	choice_panel.visible = false
-	choice_panel.modulate.a = 1.0
+	if is_instance_valid(choice_panel):
+		choice_panel.visible = false
+		choice_panel.modulate.a = 1.0
 
 
 ## 清空所有选项
