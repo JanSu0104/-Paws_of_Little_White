@@ -1,4 +1,4 @@
-extends RefCounted
+extends Node
 
 func load_scenes() -> Dictionary:
 	var scenes = {}
