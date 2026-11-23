@@ -54,7 +54,7 @@ const WINDOW_SNAP_FRAMES := 4
 ## Shown on the main menu and written into saves as the release this build came from. The
 ## save-format number lives in state.meta.version and the settings file has its own
 ## SCHEMA_VERSION; bumping one says nothing about the others.
-const GAME_VERSION := "2.0"
+const GAME_VERSION := "2.1"
 
 ## Overlays (pause menu, settings, save/load) are Control children of the live scene, never a
 ## CanvasLayer: a CanvasLayer draws in screen coordinates and ignores the content scale, so on

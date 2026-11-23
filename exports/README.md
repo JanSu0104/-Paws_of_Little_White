@@ -29,10 +29,15 @@ exports/
 │   ├── windows/  macos/  linux/
 │   ├── web/               # 9 个 index.*（index.pck 1,206,752）
 │   └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
-└── v2.0/                  # 当前版本（基准 1280×720 + 字号上字体网格 + 剧情收束）
-    ├── CHANGELOG.md       # 版式重排 / FONT_GRID / 启动窗口 / HUD 容量门禁 / 文档单一权威出处
+├── v2.0/                  # 基准 1280×720 + 字号上字体网格 + 剧情收束
+│   ├── CHANGELOG.md       # 版式重排 / FONT_GRID / 启动窗口 / HUD 容量门禁 / 文档单一权威出处
+│   ├── windows/  macos/  linux/
+│   ├── web/               # 9 个 index.*（index.pck 1,209,184）
+│   └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
+└── v2.1/                  # 当前版本（素材接线 + 结局图鉴 + counts 撤下）
+    ├── CHANGELOG.md       # pose→CatSprite / bg→backgrounds / ending_gallery / hint 门禁 / LICENSE
     ├── windows/  macos/  linux/
-    ├── web/               # 9 个 index.*（index.pck 1,209,184）
+    ├── web/               # 9 个 index.*（index.pck 1,225,344）
     └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
 
 # 仓库根目录还有一个 publish/（不在 exports/ 下，因为它是「要公开的东西」不是「历史归档」）：
@@ -56,7 +61,7 @@ git 只跟踪 CHANGELOG / README / 上传说明 / 校验和这类文档。规则
 `publish/` 永远由 `tools/make_publish.py` 生成，不要手抄：传之前跑
 `python3 tools/make_publish.py --check`，它会逐字节比对 `exports/vX.Y/web/`、核对
 `GODOT_CONFIG.fileSizes`、确认 `.gdignore` 在位且没有清单之外的多余文件。
-逐步说明在 [exports/v2.0/modelscope/上传说明.md](v2.0/modelscope/上传说明.md)。
+逐步说明在 [exports/v2.1/modelscope/上传说明.md](v2.1/modelscope/上传说明.md)。
 
 `exports/.gdignore` 与 `publish/.gdignore` 是给 Godot 导入器看的：导出物是交付品不是项目资源，
 没有这个文件时 Web 导出的三个 PNG（`index.png` / `index.icon.png` / `index.apple-touch-icon.png`）
@@ -115,6 +120,10 @@ A/B 实测四平台 pck **2,014,368 → 1,206,736 字节（−40.1%）**；审�
 ⑤ v1.9：无新泄漏，包体钉在 **1,206,752**（比 ④ 的预测多 16 字节 = 本版新增的门禁脚本）。
 ⑥ v2.0：无新泄漏，**1,209,184**（+2,432 = 剧情文本与本版新增门禁脚本；基准翻倍只改版式与字号，
 没有新增任何图片字节）。
+⑦ v2.1：无新泄漏，**1,225,344**（+16,160 = 图鉴面板与新脚本、i18n 新键、34 场景再生成带上的
+`CatSprite` 节点、剧情文案改动；**没有新图片字节**——小白素材与图标 v2.0 就在包里了）。
+条目集对账 +3 / −13，减掉的 9 条 `assets/cg/ending_*.png` 从来没有对应文件、只是
+`endings.json` 里的字节，属于死数据随数据一起离开，不是打包泄漏。
 
 ### 5. 导出游戏
 在 Godot 编辑器中导出到对应版本文件夹：
@@ -155,13 +164,14 @@ cd publish && python3 -m http.server 8767
 - 确认修改内容正常工作
 - 确认无新 bug
 
-导出后按常规再做一次包体核对（v1.6 就是这样发现打包泄漏的）：
+导出后按常规再做一次包体核对（v1.6 就是这样发现打包泄漏的）。路径跟着当前版本改，
+`publish/` 里那两个大二进制是 `tools/make_publish.py` 每次重建都会覆盖的生成物，git 只存 11 个小文件：
 
 ```bash
 # pck 里不该有任何 res://exports/ 条目；正片资源要数得出来
 python3 - <<'PY'
 import glob, re
-for path in sorted(glob.glob("exports/v2.0/**/*.pck", recursive=True)):
+for path in sorted(glob.glob("exports/v2.1/**/*.pck", recursive=True)):
     blob = open(path, "rb").read()
     print(path.split("/")[2], len(blob),
           "exports=", len(re.findall(rb"exports/v1", blob)),
@@ -230,6 +240,8 @@ cd exports/v1.7/macos
 
 | v2.0 | ✅ 已完成 | **大升级：基准 640×360 → 1280×720 + 字号全部落到字体的 12px 网格上**。作者要的是「像素风格，不是真的像素少」——640 基准下正文想更清楚只能放大字号，而字号一放大版式就装不下，画布本身成了瓶颈。`project.godot` 与 `BASE_VIEWPORT` 同步翻倍，模板版式重排（对白框 16..1264 / 460..708、选项面板 464..1264 / 200..456、状态栏 16..740 / 64..196），34 场景由 `gen_scenes.py` 再生成；「字糊成一坨」量出根因**不在抗锯齿**（各字号 `soft=0.0%`）而在笔画宽窄不均：`FONT_GRID = 12`，网格上 36px 有 79% 的笔画正好 3px，离开网格 32px 只有 61% 是 3px、17% 是 2px（`tools/font_grid_probe.tscn`），`FONT_TABLE` 三档重定为 24/36/48/60 + `visual` 120，代价是阶梯只剩四级（相邻差 50%）、`button` 被四选面板与 17 字宽度封顶 36、`hud` 恒定 24（36px 要 152 高而状态栏只有 132）；`_check_status_capacity()` 原来问被 `custom_minimum_size` 钉死的面板自身，是**假绿**，改问 `StatusUI.grid_minimum_size()`；启动窗口从「工作区内最大整数倍」改成 `largest_canvas_for()` 的「放得下的最大 16:9 画布」（旧写法在 1280 基准下 1080p 只能挑 1×，游戏开成角落小窗），1080p 的 1.5× 与「引擎没有半整数 stretch」写进已知限制；剧情收束（死标记兑现成门槛、撤下 `counts` 承诺、三个薄场景补厚、尾声与结局卡文案去重、新增标记生命周期与尾声去重门禁），可达性穷举 294,912 → **179,728** 条路径、8/9 不变（`death` 仍不可达）；文档规范换成**单一权威出处表**（一个事实只写一处，别处一句结论 + 链接）。静态自检 2062 → **2684** 项、可玩性 **524** 项（项数随场景数据变）、真窗口 **162** 项、渲染截图 23 项且 5 张图改成 1280×720、字体 `missing_text=0`（`text_codepoints=717`）、`gen_scenes --check` drift 0、`make_publish --check` PASS；四平台 pck **1,209,184** 字节逐字节相同（+2,432 = 剧情文本与新增门禁脚本，无新素材）；ModelScope 创空间上传包与逐步说明在 `exports/v2.0/modelscope/`（工具：Godot 4.4.stable headless 命令行四平台导出 + `--windowed` 真窗口 / 渲染截图自检 + `--check-only` 语法闸门 + Python 3 pck 条目、sha256 与选择路径穷举 + `font_grid_probe` 逐字号笔画宽度测量；AI 平台：Qoder Desktop AI 编程助手） |
 
+| v2.1 | ✅ 已完成 | **素材接线 + 结局图鉴 + `counts` 撤下 + LICENSE**（v2.0 之后那一批「作者已批准的五项」的发布版）。① 小白 5 朝向真正进场景：模板新增 `CatSprite`，`64×64` 素材 ×3 = 192×192，脚底锚点 y 440 / 中心 x 320（作者定的显示尺寸），朝向由场景数据的 `pose` 字段导演，24 个 cat 视角场景全部声明、10 个回照场景一律不带（她不在那些画面里），且**故意没有默认朝向**——漏写 `pose` 不会让小白自己转过来面对玩家，判据是 `ui_check._test_cat_poses()` 三条（必须声明 / 值在 `CAT_POSES` 里 / 文件真的存在，因为「未知名字 → 隐藏节点」是一种不报错的消失）。② `bg` 字段从挂了二十个版本的死数据变成真消费路径：`SceneController.background_path()` → `assets/backgrounds/<bg>.png`，23 个名字 / 34 个场景，图不在就隐藏 `BackgroundImage` 沿用模板纯色（缺素材不渲染成一块白）；名字只允许 `[a-z0-9_]`，因为 `is_valid_filename()` **接受 `..`**，拿它挡路径上跳是一次静默失败。③ 主菜单新增「结局图鉴」：九格由 `EndingGalleryUI.build()` 一处生成、与结局画面共用，未解锁显示「？？？」，`ui_check._test_ending_gallery()` 逐格对账两处文本、`playtest._exercise_main_menu()` 真点一次按钮真按一次 Esc；覆盖层仍是 `add_child` 的 Control 而非换场景或 `CanvasLayer`。④ 撤下玩家看不见的 `counts` 承诺（34 个场景从没给过、没有任何 condition 或结局读过），choice `hint` 改成只写玩家语言：`ui_check.FLAG_HINT_LABELS` 与 `effects` 双向对账，hint 里出现 `[a-z][a-z_]{2,}` 形式的内部标识即失败，s1_01 那句复述内部字段的制作备注跟着改掉。⑤ 删掉两个零引用脚本 `SceneTransitionManager.gd` / `EchoSceneController.gd` 及孤儿 `.uid`。⑥ 新增 `LICENSE`：代码与工具 **MIT**、素材与剧情文字 **CC BY-NC-SA 4.0**、内置字体沿用各自 **SIL OFL 1.1**（划分唯一出处即该文件）。静态自检 2684 → **3015** 项、可玩性 524 → **939** 项（对象增量 36 / 上限 400）、真窗口 **162** 项回归、渲染截图 **23** 项且 5 张图肉眼复核、`font_coverage` `text_codepoints=718` `missing_text=0`、`gen_scenes --check` drift 0、`reachability.py` 179,728 条路径 8/9 不变；四平台 pck **1,225,344** 字节逐字节相同（sha256 `4cbc7eaa…`，+16,160 无新图片字节）；`publish/` 重建后 `shasum -a 256 -c` 12 项 OK、`make_publish --check` PASS；ModelScope 上传包与逐步说明在 `exports/v2.1/modelscope/`（工具：Godot 4.4.stable headless 命令行四平台导出 + `--windowed` 真窗口 / 渲染截图自检 + Python 3 无第三方依赖做 pck 条目集 diff、sha256 与选择路径穷举 + `python3 -m http.server` 本地静态站自测；AI 平台：Qoder Desktop AI 编程助手） |
+
 > v1.0 / v1.1 / v1.3 的工具与 AI 平台信息为按本次规范补记。
 
 ## 导出步骤
@@ -291,14 +303,15 @@ chmod +x 小白流浪猫生存物语.x86_64
 ### Web（v1.8 起）
 - 9 个文件**必须同前缀、同目录**（`index.*`）：`index.html` 里的 `GODOT_CONFIG.executable`
   写死了 `index`，改名字或分子目录就是 404
-- 合计约 45 MB（v1.9 起；v1.8 约 44 MB），其中 `index.wasm` 43,682,606 字节；`index.pck` **1,209,184**
+- 合计约 45 MB（v1.9 起；v1.8 约 44 MB），其中 `index.wasm` 43,682,606 字节；`index.pck` **1,225,344**
   （v1.8 是 2,014,368，pck 瘦身见 v1.9 CHANGELOG）。托管时这两个大文件
   走 Git LFS（`publish/.gitattributes`）
 - `variant/thread_support=false`，所以**不需要** COOP/COEP 跨源隔离头，普通静态托管即可
 - 魔搭创空间（`static` SDK，服务仓库根目录 `index.html`）：上传源文件就是仓库根目录的
   **`publish/`** 这一个目录（理由与内容清单见上方「文件夹结构」，不要手抄）。
   逐步上传说明、`shasum` 校验、部署后用 `curl` 分辨线上 serve 哪一份的命令，都在
-  `exports/v2.0/modelscope/上传说明.md`
+  `exports/v2.1/modelscope/上传说明.md`（机制的完整叙述以 `exports/v2.0/` 那份为出处，
+  本版只更新了变动的字节数与哈希）
 - 上传与部署由用户本人在 ModelScope 账号内执行，开发侧只出文件与步骤
 - 网页版与桌面版的行为差异以 [AGENTS.md「已知限制」](../AGENTS.md) 为唯一出处，要点：
   Web 上「全屏」与「画面缩放」的窗口尺寸部分不起作用（`GameManager.manages_window()`
@@ -323,6 +336,7 @@ pck **1,209,184 字节（约 1.15 MB）**，v1.9 起四平台（含 Web）逐字
 | v1.8 | **2,014,368** | +944,544 字节 = 内置像素字体（woff2 958,664 → `.fontdata` 943,703，余下是索引条目与本版脚本），四平台 pck 逐字节相同 |
 | v1.9 | **1,206,752** | −807,616 字节（−40.1%）= `docs/` 海报与 `preview/` 审阅图不再被导入进包（两道 `.gdignore` + `exclude_filter` 四目录闸门），四平台 pck 逐字节相同 |
 | v2.0 | **1,209,184** | +2,432 字节（+0.2%）= 剧情文本与本版新增门禁脚本，**没有新素材**（基准翻倍只改版式与字号，不改任何图片字节）；四平台 pck 仍逐字节相同 |
+| v2.1 | **1,225,344** | +16,160 字节（+1.3%）= 结局图鉴面板与脚本、i18n 新键、34 场景带上 `CatSprite`、剧情文案；**同样没有新图片字节**；四平台 pck 仍逐字节相同 |
 
 v1.0→v1.6 每版涨约 0.3–0.4 MB 而没有任何新素材，原因是 `export_filter="all_resources"`
 会把 `res://` 下能被导入的文件全部打包——包括 `exports/` 里历次导出的 macOS `icon.icns`，

@@ -13,7 +13,7 @@
 - **场景**：34 个（Act1-6 26 个 + Act7 尾声 8 个）+ 结局画面 + 主菜单 + 暂停菜单 + 设置 + 存读档
 - **平台**：Windows / macOS / Linux / **Web（浏览器直接玩）**
 - **在线试玩**：https://jansu0104-paws-of-little-white.ms.show （Godot Web 导出，每次上传
-  `publish/` 后打开即最新版；当前构建 v2.0，线上是哪一版只看上一次上传了什么——
+  `publish/` 后打开即最新版；当前构建 v2.1，线上是哪一版只看上一次上传了什么——
   上传由作者本人执行；创空间 `JanSu0104/Paws_of_Little_White`，旧的 v05 HTML 原型保留为 `v05_demo.html`）
 - **基准分辨率**：1280×720（16:9，v2.0 起；大像素块 + 1px 粗描边 + 扁平纯色 + 统一 9 色色板）
 - **字体**：内置缝合像素字体 Fusion Pixel 12px 简体中文版（v1.8 起；浏览器不给 Godot 任何系统字体，
@@ -36,14 +36,14 @@
 **运行导出版本：**
 ```bash
 # Windows
-exports/v2.0/windows/小白流浪猫生存物语.exe
+exports/v2.1/windows/小白流浪猫生存物语.exe
 
 # macOS
-exports/v2.0/macos/小白流浪猫生存物语.app
+exports/v2.1/macos/小白流浪猫生存物语.app
 
 # Linux
-chmod +x exports/v2.0/linux/小白流浪猫生存物语.x86_64
-./exports/v2.0/linux/小白流浪猫生存物语.x86_64
+chmod +x exports/v2.1/linux/小白流浪猫生存物语.x86_64
+./exports/v2.1/linux/小白流浪猫生存物语.x86_64
 
 # Web（必须走 HTTP，file:// 取不到 index.wasm）
 cd publish && python3 -m http.server 8767
@@ -98,12 +98,12 @@ aigame/
 | [docs/小白流浪猫生存物语-剧情脚本.md](./docs/小白流浪猫生存物语-剧情脚本.md) | 完整剧本：34 场景详细文案 |
 | [docs/世界观与剧情大纲.md](./docs/世界观与剧情大纲.md) | 世界观设定、情感弧光 |
 | [docs/分支叙事与游戏状态设计.md](./docs/分支叙事与游戏状态设计.md) | 程序实现参考（设计稿；与实现的差异见其第九节） |
-| [devlog/README.md](./devlog/README.md) | v01–v16 开发日志索引（开源工作流记录） |
+| [devlog/README.md](./devlog/README.md) | v01–v17 开发日志索引（开源工作流记录） |
 
 ## 开发状态
 
-当前版本 **v2.0**（2026-11-20）：基准 1280×720 + 字号全部落到字体 12px 网格上（解决「字糊成一坨」）
-+ 剧情收束（死标记兑现成门槛、尾声不再重读结局卡）+ 文档单一权威出处收敛。游戏本体已可玩：
+当前版本 **v2.1**（2026-11-23）：小白立绘与背景接线 + 主菜单结局图鉴 + 撤下玩家看不见的
+`counts` 承诺 + LICENSE 落地（代码 MIT / 素材 CC BY-NC-SA 4.0）。游戏本体已可玩：
 34 场景、9 结局（8 可达）、中英双语 UI、四平台 + 网页版。
 
 完整待完成清单（美术素材、emoji 图标替换、音频、英文正文、生存钟……）的唯一出处是
@@ -113,6 +113,7 @@ aigame/
 
 版本记录的**唯一权威出处是 [exports/README.md](./exports/README.md) 的「当前版本」表**
 （含每版内容、门禁计数与工具/AI 平台标注），本文件不再复述。速览：
+v2.1 素材接线 + 结局图鉴 + counts 撤下 + LICENSE →
 v2.0 基准 1280×720 + 字体网格 → v1.9 手感与版式 + pck 瘦身 → v1.8 网页版上线 + 内置像素字体 →
 v1.7 窗口归玩家 → v1.6 设置系统与暂停菜单 → v1.5 640×360 基准。
 
