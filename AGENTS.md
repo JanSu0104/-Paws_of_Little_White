@@ -1,0 +1,920 @@
+# 小白：流浪猫生存物语 - AI 助手开发指南
+
+> 本文档供 AI 助手/agent 使用，确保任何 AI 都可以无缝接手本项目开发。
+
+---
+
+## 项目概述
+
+**游戏名称：** 小白：流浪猫生存物语  
+**游戏类型：** 单主角叙事像素风视觉小说  
+**开发引擎：** Godot 4.4 (GDScript)  
+**数据存储：** JSON  
+**目标平台：** Windows / macOS / Linux  
+
+**核心玩法：** 玩家扮演一只被遗弃的流浪猫「小白」，在城市中生存 7 天，通过选择影响剧情走向，最终达成 9 种不同结局。
+
+---
+
+## 用户核心要求（必须遵守）
+
+### 1. 叙事设计
+- **单主角视角**：只有小白一个可操作角色
+- **回照画面（Echo Scenes）**：剧情中穿插人类视角、监控画面、回忆等，但小白不参与这些场景的决策
+- **剧情优先**：所有系统设计服务于叙事体验
+- **分支叙事**：玩家选择影响变量和标记，最终决定结局
+
+### 2. 技术偏好
+- **框架优先**：先搭建整体框架和布局，再填充详细内容
+- **开源工作流**：开发过程记录在 `devlog/` 文件夹，按版本号组织，方便其他创作者学习
+- **版本管理**：每次导出在 `exports/vX.Y/` 文件夹，附带 CHANGELOG.md；导出载荷不进 git
+  （`publish/` 是唯一例外）、版本记录必须标注实际使用的工具与 AI 平台——完整规范以
+  [exports/README.md](exports/README.md) 为准
+- **改动后必须跑自动化自检**：`Godot --headless --path . res://tools/ui_check.tscn`
+  要看到 `RESULT PASS` 才允许导出；导出前全部门禁（可玩性 / 真窗口 / 渲染截图 /
+  字体覆盖率 / 漂移 / 可达性 / 发布校验）的完整清单、命令与预期值以
+  [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md) 为准
+- **单一权威出处（2026-11-20 起，取代旧的「同步更新所有相关文件」）**：每个事实只在
+  下表指定的那一份文档里完整书写，其他文档只允许写**一句结论 + 指向权威文件的链接**，
+  不复述数字、叙事和教训。规范变更只改权威出处；发现别处在复述长文，就是在制造下一次漂移。
+  devlog 各版本篇（`v01_`…`v15_`）是历史记录，不参与收敛。
+
+  | 主题 | 权威文档 |
+  |------|----------|
+  | 用户约束、技术决策规则、系统架构、已知限制、FAQ、待完成内容 | 本文件（AGENTS.md） |
+  | 美术风格：色板、网格、素材规格、出图管线、字体与字形覆盖 | [docs/美术风格规范.md](docs/美术风格规范.md) |
+  | 迭代流程、自检门禁命令与项数、审查清单、Godot 静默失败速查表 | [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md) |
+  | 版本记录（含工具/AI 平台标注）、pck 包体史、打包泄漏教训、导出与分发 | [exports/README.md](exports/README.md) |
+  | 创空间上传步骤与排障 | `exports/vX.Y/modelscope/上传说明.md`（当前版本） |
+  | 项目对玩家/访客的概览 | [README.md](README.md) |
+  | 许可证（代码 MIT / 素材与文字 CC BY-NC-SA 4.0）与第三方组件范围划分 | [LICENSE](LICENSE) |
+  | 对外创作手记（大赛提交物；**每个版本发布时同步更新**） | [devlog/创作手记.md](devlog/创作手记.md) |
+
+### 3. 美术风格（大像素块 + 粗描边 + 扁平纯色 + 统一色板，全项目一致）
+
+> **出图前必读** [docs/美术风格规范.md](docs/美术风格规范.md)。角色、背景、道具、UI、CG
+> 共用同一张色板与同一套网格，不允许各画各的。
+
+- **四条硬规则（速记）**：① 大像素块（角色 64×64 画布内只用 16 的整数网格）② 粗描边固定 1px
+  `#12102A`（不用纯黑）③ 扁平纯色，禁止渐变 / 抖动 / 噪点 ④ 只用两级阴影。
+  **完整规范以 [docs/美术风格规范.md](docs/美术风格规范.md) 为准**：9 色板全表、小白外形基线、
+  全部素材尺寸与锚点、AI 出图管线与验收、字体与字形覆盖。要加新色先改那张色板表和
+  `tools/sprite_process.gd` 的 `PALETTE`，再出图。
+- **像素艺术**：**1280×720 基准分辨率**（16:9），GL Compatibility 渲染器
+  - v2.0 从 640×360 升上来：作者的要求是「追求像素风格，不是真的像素少」。640×360 下 24px 中文
+    只有 2 格笔画空间，正文想更清楚只能放大字号，而字号一放大版式就装不下——画布本身是瓶颈。
+    1280×720 让正文放到 36–48px 还留得下 4 个选项，代价是 1080p 只有 1.5 倍（见「已知限制」）
+    与素材画布要重新对齐（见「待完成内容」；作者 2026-11-22 定的答案是**不换角色画布、放大交给
+    引擎**，见 [docs/美术风格规范.md](docs/美术风格规范.md) §三）
+- **像素显示规范（这组值改了会糊或静默失效；v1.7 把 `scale_mode` 从 `integer` 改成了 `fractional`，
+  理由是「玩家拖成什么尺寸都要能玩」，见下面两节）**：
+  ```ini
+  window/size/viewport_width=1280
+  window/size/viewport_height=720
+  window/size/window_width_override=2560   # 启动窗口，基准的整数倍
+  window/size/window_height_override=1440
+  window/stretch/mode="viewport"
+  window/stretch/aspect="keep"              # 绝不拉伸；宁可留黑边也不改画面比例
+  window/stretch/scale_mode="fractional"    # 任意窗口尺寸都贴得上去（运行时按档位再改）
+  textures/canvas_textures/default_texture_filter=0   # 0 = Nearest
+  ```
+  基准分辨率同时写在 `project.godot` 和 `scripts/core/GameManager.gd` 的 `BASE_VIEWPORT`，
+  **`tools/ui_check.tscn` 会断言两者一致**，改一处必然自检失败（这是有意的）
+  **`scale_mode` 只是启动值**：运行时 `SettingsManager._apply_display()` 按档位重写
+  `content_scale_stretch`，所以只改 `project.godot` 看不出效果，验证必须打在真窗口上
+  （`tools/window_probe.tscn` 读 `Window.get_screen_transform()` 的实际倍率与偏移）。
+
+- **缩放档位（`SettingsManager.SCALE_STEPS`，默认 `fit`）—— 玩家侧唯一的规则：
+  窗口拖成什么样都能玩，代码不因为「不是整数倍」而动玩家的窗口**：
+
+  | 档位 | 谁决定窗口尺寸 | 画面倍率 | 客户区里的黑边 |
+  |------|--------------|---------|--------------|
+  | `fit` 自适应（默认） | 玩家 | 分数倍，放大到刚好填满窗口一条边 | 窗口不是 16:9 时有，左右或上下居中 |
+  | `int` 整数倍 | 代码：把窗口收到 ≤ 当前尺寸的最大整倍 | 整像素 | 无（这就是 v1.6.1 那一套，改成可选） |
+  | `1` / `2` / `3` / `4` / `6` 钉死 | 代码：基准 × 倍数，超出工作区就**按比例夹** | 放得下 = 整像素；放不下 = 退回分数倍 | 无 |
+
+  决策只有一个纯函数：`SettingsManager.window_target_for(current, step, work)`
+  （`ui_check` 表格化断言），加上 `uses_grid()` 决定整像素还是分数倍。会 `set_size()` 的只有两种
+  情况：`int` / 钉死档，以及**窗口比工作区还大**——那种尺寸画面必然有一部分在屏幕外、标题栏也
+  够不着，`clamp_keep_ratio()` 按比例夹回来、不改形状。
+  通用不变量写在 `window_probe._test_visible()`：整张画布完整落在客户区里 + 画面仍是 16:9
+  （容差 1 个基准像素，分数倍下引擎先把画布取整到整像素，两轴倍率会差 0.1%）+ 恰好填满一条边
+  （没填满就是倍率没跟着窗口走，v1.6 那个 bug）。`_test_grid()`（零黑边）**只在 `int` 档断言**。
+
+  **`GameManager._process()` 的两条轮询都保留**（`Window.size_changed` 对程序化改尺寸不发，
+  实测见 `tools/scale_probe.gd`）：① `DisplayServer.screen_get_size()` 变了 →
+  `SettingsManager.on_display_changed()`；② 窗口自己连续 `WINDOW_SNAP_FRAMES = 4` 帧不变 →
+  `SettingsManager.settle_window_size()`。两个坑：拖拽途中每帧都在变，不等稳定期就是跟鼠标抢窗口
+  （所以探针的 `SETTLE_FRAMES = 8` 必须大于它，`ui_check` 盯着这个大小关系）；最大化
+  （macOS 绿灯 / Windows 最大化按钮）在 `fit` 档**完全归系统管**，v1.6.1 会先
+  `set_mode(MODE_WINDOWED)` 再 `set_size()`，等于把玩家的最大化撤销了，现在只有 `int` 档才动它。
+
+  **单位**（本机 1512×982 逻辑 / 3024×1964 物理实测）：`Window.size` 与
+  `DisplayServer.screen_get_size()` / `screen_get_usable_rect(0).size` 是**同一单位**（物理像素），
+  所以「拿工作区夹一道」可以直接比。反证：向 macOS 要 6048×3480，它自己回落到 3024×842，
+  画面按 2.3375 倍画成 1496×842、左右各留 764px —— 完整可见、没拉伸，这就是 `fit` 该有的样子。
+  启动时的默认窗口由 `GameManager.apply_window_size()` 取 `largest_canvas_for(work_area())`——
+  **工作区里放得下的最大 16:9 画布，不要求整数倍**。旧写法是 `_scale_fitting()` 挑「最大整数倍」，
+  基准升到 1280 后 1080p 只能挑到 1×，游戏会开成大屏幕角落里的一个小窗，v2.0 改掉；
+  `_scale_fitting()` / `pixel_scale_for()` 仍在，只服务「整数倍」档。存档里是 `int` 或钉死档时，
+  `SettingsManager._apply_display()` 会在启动后再吸附一次。它只是**起点，不是笼子**。
+  基准 1280 下 `4` / `6` 两档是 5K / 8K 窗口，普通显示器放不下，会按比例夹成分数倍填满工作区——
+  选项留着是给真有大屏的人的，不是 bug。
+
+- **素材规格与像素字体**：尺寸基线、字体选型、字号基线、字形覆盖率门禁——全部见
+  [docs/美术风格规范.md](docs/美术风格规范.md) §三 / §五，此处不复述。要点只有三条：
+  素材一律按 1× 基准像素绘制、放大交给引擎；**字号必须是 `SettingsManager.FONT_GRID`（12px）的
+  整数倍**，离开网格笔画会出两种宽度，玩家读到的就是「字糊成一坨」（测量在
+  `tools/font_grid_probe.tscn`）；**emoji 只许出现在场景数据的 `visual`
+  字段**（美术占位，网页版显示成方框，归宿是像素图标，见「待完成内容」）。
+  字体栅格化参数（抗锯齿 / 亚像素）归本文件 §6 的硬规则管。
+- **待完成**：背景图、半身立绘、CG、UI 素材（背景仍是纯色；主角 5 朝向已按 `pose` 接进场景，
+  `visual` 的 emoji 仍作道具占位）
+
+### 4. 音频
+- **总线已就位**：`audio/default_bus_layout.tres`（Master / BGM / SFX 三条，由
+  `tools/make_bus_layout.gd` 生成——4.4 把总线序列化成扁平的 `bus/N/name` 属性，手写格式
+  容易得到一个「看起来正常其实是空的」的布局）。音量设置直接映射到
+  `AudioServer.set_bus_volume_db()`。
+- **待完成**：BGM、音效素材（当前只有总线，没有任何音频资源）
+
+### 5. 设置系统与暂停菜单（v1.6 起）
+
+- **入口**：主菜单「设置」按钮，或游玩中按 Esc 打开暂停菜单再点「设置」。
+- **持久化**：`scripts/core/SettingsManager.gd`（autoload，**不要**给它写同名 `class_name`），
+  存 `user://settings.json`，带 `schema` 版本号；读档只接受 `DEFAULTS` 里已知的键，
+  手改文件塞不进引擎不认识的设置。每个键都过 `_clamp_value()`，非法值回落默认。
+- **可调项**（`DEFAULTS`）：语言 `zh`/`en`、字号 `small`/`normal`/`large`、画面缩放
+  `fit`（自适应，默认）/`int`（整数倍）/`1`/`2`/`3`/`4`/`6`、全屏开关、帧率上限 `0`（不限）/30/60/120/144、
+  三条音量（Master/BGM/SFX，0–100，步进 5）、打字机速度 `slow`/`normal`/`fast`/`instant`、
+  自动存档开关、四个可重绑动作。
+- **三个旋钮是有意砍掉的，别加回来**：窗口尺寸预设与「画面缩放」重复，而且 `fit` 档下窗口归玩家，
+  预设只会跟鼠标抢（v1.6.1 的整数倍吸附就是因为这个被投诉的）；
+  `ui_scale`（`content_scale_factor`）只会裁掉固定的 1280×720 版式而不是放大；
+  「拉伸填满」直接违反美术规范「绝不拉伸——窗口形状不合时黑边留在短边，而不是把小白拉扁」。
+- **字号是绝对像素，且只在字体网格上取值**：`FONT_TABLE` 三档 × 8 类（title/speaker/body/button/
+  hud/dense/meta/visual），每个值都是 `FONT_GRID` 的整数倍，所以可用档位只剩 24 / 36 / 48 / 60、
+  相邻两档差 50% 而不是 12%，`button` 还被四选列表封顶在 36。全表与测量依据在
+  [docs/美术风格规范.md](docs/美术风格规范.md) §五，此处不复述。
+  UI 控件必须显式 `add_theme_font_size_override()`，否则继承主题默认值。
+  `tools/ui_check.gd` 会在**每一档**下重新量一遍对白面板与四选列表，并对每个生效字号断言上网格。
+- **打字机「instant」不是 0 秒**：时长为 0 的 Tween 不可靠地触发完成回调，所以取 0.001s。
+- **打字机每字秒数（v1.9 放慢过一轮，`TYPEWRITER_DELAY`）**：`slow` 0.11 / `normal` 0.06 /
+  `fast` 0.03 / `instant` 0.001（v1.8 是 0.075 / 0.04 / 0.018）。作者的要求是「全部再慢一些」，
+  `fast` 放慢最多因为它原本是「近似跳过」的档，不是给阅读用的档。
+  `ui_check` 按 `TYPEWRITER_STEPS` 顺序断言严格递减，**不写死具体数值**——
+  再调节奏时只有「顺序反了 / 漏了一档」才会失败。
+- **键位**：动作名写在 `SettingsManager.ACTION_*`——`advance`（左键 / Space / Enter）、
+  `pause_menu`（Esc）、`quick_save`（F5）、`quick_load`（F9）。`bind_event()` 会先把同一个键
+  从别的动作上摘下来，一个键不会同时触发两条命令。4.4 **没有**
+  `InputMap.action_set_keys/action_get_keys/action_clear`，只有 `erase_action` / `add_action` /
+  `action_add_event`，写错名字 = 整个脚本编译失败。
+- **本地化**：`data/i18n/zh.json` + `en.json`（两份键集必须一致，`ui_check` 逐键比对；键数会随文案变，所以不写死在这里），
+  运行时用 `Translation.new()` 现场注册（不走 `.translation` 资源：导出包里少导入一个文件就会
+  静默丢掉全部 UI 文案）。i18n 两张表只管 UI；**结局文本的双语在 `data/endings.json` 里**
+  （`title_en` / `cat_text_en` / `echo_text_en`，9 个结局全齐）。场景正文仍是中文，JSON 里可写
+  `beats_en` / `text_en` / `speaker_en` / `time_en`，缺了就回落中文。
+- **暂停菜单** `scenes/pause_menu.tscn` + `scripts/ui/PauseMenuUI.gd`：6 个按钮
+  返回游戏 / 存档 / 读档 / 回到上一个选择 / 设置 / 返回主界面；`FocusNav.chain()` 负责 ↑↓ 移动，
+  Esc 只关最上面那层（判据是 `GameManager.is_top_overlay(self)`，否则设置面板开着时
+  一次 Esc 会把两层都关掉）。
+- **覆盖层是 `add_child` 的 Control，不是换场景**：`GameManager.open_overlay()` /
+  `close_top_overlay()` / `ui_overlay_depth` / `close_all_overlays()`。用 `CanvasLayer`
+  承载会绕过内容缩放（见「GDScript 硬规则」），换场景会打断当前对白。
+- **回滚**：`StateManager.snapshot_before_choice()` / `rollback_to_last_choice()`
+  （`user://choice_snapshot.json`）。状态与场景 ID 一起回退——只回滚状态会让玩家站在
+  已经做完决定的下一幕里，属性却退回决定之前。
+- **自动存档**：`SettingsManager.is_autosave_enabled()` 控制，写 `user://auto_save.json`
+  （`AUTO_SLOT = -1`，与 5 个手动槽分开）。
+- **游戏图标**：`assets/icons/icon_128.png`（128×128 RGBA），由 `tools/make_icon.gd`
+  从小白正面素材生成，仍在 9 色色板内、可复现。`project.godot` 的
+  `application/config/icon` 指向它，`tools/ui_check.gd` 断言它不等于 Godot 默认的
+  `res://icon.svg` 且文件存在。`export_presets.cfg` 里 Windows/Linux 预设显式写同一个路径、
+  macOS 预设留空——留空时 Godot 会用项目图标生成 `.icns`（实测 v1.6 的 icns 就是小白）。
+  **但 Windows 的 `.exe` 文件图标换不掉**：4.4 不改写 exe 资源段，见「导出流程」的说明。
+- **平台差异（v1.8 起，Web 与 headless 都没有归我们管的窗口）**：判据是一个纯函数
+  `GameManager.window_is_ours(name)`（`name != "headless" and name != "web"`）+
+  `manages_window()`，四个调用点各挡一道——`apply_window_size()`、`_process()` 的两条轮询、
+  `SettingsManager._apply_display()`、`settle_window_size()`。
+  **内容缩放四行（`content_scale_size` / `mode` / `aspect` / `stretch`）照旧执行**，Web 该缩还是缩，
+  只是不再改窗口。根因是实测出来的：Web 上 `Window.set_size()` 不动浏览器里的画布，只缩小引擎
+  自己的 viewport，v1.8 第一个网页版构建因此把 1242×1326 的画布画成角落里的 640×360 且点击错位。
+  对玩家的后果：网页版「全屏」与「画面缩放」的窗口尺寸部分无效（整数倍 / 分数倍清晰度仍有效），
+  存档落在浏览器 IndexedDB。别用 `if OS.has_feature("web")` 到处分支，走这一个函数。
+
+### 6. UI 版式与可读性硬规则（v1.9 起）
+
+> 这三条都是「玩家每天摸得到」的规则，改任何一条都要同时改门禁，不要只改场景文件。
+
+- **承载文字的背景必须 `a == 1.0`**。全项目**唯一**有意半透明的是场景模板里的 `EchoOverlay`
+  （回照画面四色洗色，`a` = 0.15 / 0.1 / 0.3 / 0.1）——它盖的是**图**不是字，半透明就是它的功能。
+  `ui_check._test_panel_opacity()` 把六个面板场景摊平，按 `WASH_NODES = ["EchoOverlay"]`
+  走**二选一**断言：白名单里的必须 `0 < a < 1`（被误改成 1.0 同样失败），其余必须 `a == 1.0`。
+  `ECHO_OVERLAY_COLORS` 那张运行期查表另外单独断言（它不在场景文件里，摊平抓不到）。
+  **`font_color` 上 0.8–0.9 的 alpha 不在这条规则里**——那是文字的弱化，不是背景。
+  当前取值：`main_menu` `Color(0.09,0.08,0.12,1)`、`ending` `(0.06,0.04,0.08,1)`、
+  三个覆盖层的 `Dim` `(0.04,0.03,0.07,1)`、模板 `DialoguePanel` `(0.05,0.04,0.08,1)`、
+  `ChoicePanel` `(0.07,0.05,0.1,1)`。
+- **底部一条带左右分栏：对白在左、选项在右**（1280×720 基准）：
+  带是 y 460..708（248 高 = `large` 档 48px 正文留 3 行），`DialoguePanel` x 16..632（616 宽），
+  `ChoicePanel` x 648..1264（616 宽），中间恰好留 16px 缝。`ChoiceList` `separation = 8` +
+  `alignment = VBoxContainer.ALIGNMENT_END`，按钮 `CHOICE_WIDTH = 592` / `CHOICE_PAD = 20`。
+  **面板下沿钉死在 708、上沿按实际选项数收缩**（`SceneController.choice_panel_height()`），
+  所以 2 个选项就是 2 个按钮高，不再在插画上盖一块按 4 个选项定死的空板。
+  `ui_check._check_layout_boxes()` 锁四条：缝宽恰好 16、中心 x 落在右半、两框同底、
+  4 选项不越出带上沿、列表**底对齐**；`playtest._check_choice_band()` 真建按钮后再量三条：
+  面板高 == 内容高、与对白框同底、**列表不许长到面板外**（`ChoiceList` 的
+  `grow_vertical = both` 会让它按内容顶出背景板，加回「减 8 内边距」那类修正就会命中这条）。
+  容量判据也跟着换了：不再要求「一行 ≥20 字」（分栏后 616 宽根本给不出 20 字@48px），
+  改成 `MIN_LINE_GLYPHS = 10` **加上**「全剧本最长台词 ≤ 每行字数 × 行数」
+  （large 档 11 × 3 = 33，实测最长 26 字）。
+  改版式只改 `scenes/act1/template_scene.tscn` 再 `python3 tools/gen_scenes.py`，
+  34 个场景不手改。
+- **像素字体只许改渲染方式，不许换字体**（除非作者批准）。Fusion Pixel 12px 按 8×8 网格设计，
+  和「大像素块」规范同源；抗锯齿一糊就把它自己的像素格抹平了。
+  `assets/fonts/fusion_pixel_12px_zh_hans.woff2.import` 的三条取值是硬规则：
+  `antialiasing=0`（None）、`subpixel_positioning=0`（Disabled）、`hinting=1`（Light，
+  关掉会让部分字号基线漂，实测 Light 最稳）。A/B：软光晕像素 1.32% → 0%、墨迹像素 2096 → 2135。
+  **门禁读运行期而不是 grep `.import`**：`ui_check._test_font_raster()` 问
+  `ThemeDB.fallback_font` 要实际取值——`.import` 写了但没重新导入是本项目最熟的静默失效，
+  只有问引擎才能证明设置真的生效了。改完 `.import` 必须强制重新导入再验证。
+
+---
+
+## 项目结构
+
+```
+aigame/
+├── AGENTS.md              # 本文档（AI 助手指南）
+├── project.godot          # Godot 项目配置
+├── export_presets.cfg     # 导出预设
+├── README.md              # 项目说明
+├── index.html             # v05 的 Web 可玩原型（单文件，保留作开源流程记录），**不要覆盖它**。
+│                          #   创空间根目录的 index.html 是另一个同名文件：当期 Godot Web 入口页
+│                          #   （含 GODOT_CONFIG），v05 在那边改名 v05_demo.html。
+│                          #   上传用的整套文件在 publish/（下面那个目录），不要拷到别处
+├── publish/               # 创空间上传包 = 空间仓库根目录应有的样子：12 个文件平铺 + SHA256SUMS.txt
+│   ├── .gdignore          # 必须有：少了它 Godot 会导入 index.png 那三张 PNG 并打进四平台 pck
+│   ├── index.html / index.js / index.wasm / index.pck / index.png / index.icon.png
+│   │   index.apple-touch-icon.png / index.audio.worklet.js / index.audio.position.worklet.js
+│   ├── v05_demo.html      # v05 原型的留档副本（与根 index.html 逐字节相同）
+│   ├── README.md          # 玩家向空间 README（与本仓库的 README.md 同名不同内容，别混）
+│   ├── .gitattributes     # 声明 *.wasm / *.pck 走 LFS（空间侧需要）
+│   └── SHA256SUMS.txt     # 由 tools/make_publish.py 重写；git 只挡 wasm 与 pck 两个大二进制
+├── audio/                 # default_bus_layout.tres（Master/BGM/SFX）
+│
+├── data/                  # 游戏数据（JSON）
+│   ├── endings.json       # 9 种结局定义
+│   ├── i18n/              # zh.json / en.json，UI 文案与结局文本
+│   └── scenes/            # 场景数据
+│       ├── act1/          # 第一幕「纸箱」（4 场景）
+│       ├── act2/          # 第二幕「雨」（4 场景）
+│       ├── act3/          # 第三幕「火腿肠」（4 场景）
+│       ├── act4/          # 第四幕「试探」（5 场景）
+│       ├── act5/          # 第五幕「猫群」（4 场景）
+│       ├── act6/          # 第六幕「十字路口」（5 场景）
+│       └── act7/          # 第七幕「归宿」（8 场景）
+│
+├── scenes/                # Godot 场景文件（.tscn）
+│   ├── main_menu.tscn     # 主菜单
+│   ├── ending.tscn        # 结局画面
+│   ├── ending_gallery.tscn # 结局图鉴（手工维护，主菜单与结局画面共用）
+│   ├── pause_menu.tscn    # 暂停菜单（手工维护，不由模板生成）
+│   ├── settings.tscn      # 设置面板（手工维护）
+│   ├── save_load.tscn     # 存/读档列表（手工维护）
+│   ├── act1/              # 第一幕场景
+│   │   ├── template_scene.tscn  # 场景模板
+│   │   └── s1_01.tscn ...
+│   └── act2/ ... act7/
+│
+├── scripts/               # GDScript 脚本
+│   ├── core/              # 核心系统
+│   │   ├── GameManager.gd      # 游戏状态 + 窗口缩放（autoload）
+│   │   ├── StateManager.gd     # 存档 / 自动存档 / 选择快照（autoload）
+│   │   ├── SettingsManager.gd  # 设置持久化与应用（autoload）
+│   │   ├── EndingJudge.gd      # 结局判定（static，非 autoload）
+│   │   └── ...
+│   ├── data/
+│   │   └── DataLoader.gd       # 数据加载（autoload）
+│   ├── scenes/
+│   │   ├── SceneController.gd      # 场景控制器（对话 + 选择 + 回照遮罩）
+│   │   ├── EndingSceneController.gd # 结局场景控制器
+│   │   └── ...
+│   └── ui/                     # 全部是场景内 Control，非 autoload
+│       ├── StatusUI.gd         # 状态栏 HUD（挂在模板的 StatusPanel 节点上）
+│       ├── MainMenuUI.gd       # 主菜单 UI
+│       ├── PauseMenuUI.gd      # 暂停菜单（6 个按钮 + 天数/幕次）
+│       ├── SettingsUI.gd       # 设置面板（4 个标签页）
+│       ├── SaveLoadUI.gd       # 存/读档列表
+│       ├── EndingGalleryUI.gd  # 结局图鉴九格（static build()，主菜单覆盖层与结局画面共用）
+│       └── FocusNav.gd         # ↑↓←→ 键盘导航（所有面板共用）
+│
+├── tools/                 # 开发期工具（不参与运行时，但会被打进 pck，见「导出流程」）
+│   ├── ui_check.gd/.tscn       # headless 静态自检（语法/引用/版式/文案/字体/透明度/导出预设）
+│   ├── playtest.gd/.tscn       # 动态可玩性：真按按钮、真换场景、真回滚、真键盘选选项，含 ObjectDB 泄漏上限
+│   ├── window_probe.gd/.tscn   # 真窗口验证：任意尺寸可玩、档位吸附、绿灯最大化、显示器变化
+│   ├── render_shot.gd/.tscn    # 渲染截图检查，5 张图落 /tmp/xiaobai_shots（各项门禁数量见 devlog/制作流程与审查规范.md）
+│   ├── font_coverage.gd        # 字形覆盖率：玩家能读到的每个码点问内置字体有没有（ui_check 共用判据）
+│   ├── font_grid_probe.gd/.tscn # 逐字号渲染中文并量笔画宽度（FONT_GRID=12 的实测出处，v2.0）
+│   ├── reachability.py         # 穷举 18 万条选择路径，报告 9 个结局的可达性
+│   ├── gen_scenes.py           # 模板 → 34 个场景 .tscn 再生成（含 --check 漂移检测）
+│   ├── make_publish.py         # 创空间发布目录 publish/ 的重建与上传前门禁（含 --check）
+│   ├── sprite_process.gd       # AI 1024 大图 → 64×64 真素材（抠底 + 吸附色板 + 对齐锚点）
+│   ├── palette_probe.gd        # 参考图 → 色板 / 网格间距探测
+│   ├── make_icon.gd            # 小白正面素材 → 128×128 游戏图标（同色板，可复现）
+│   ├── make_bus_layout.gd      # 生成 audio/default_bus_layout.tres（Master/BGM/SFX）
+│   └── api_probe*.gd/.tscn、scale_probe.*  # 一次性 API 探针；SettingsManager 注释引用它们作为出处
+│
+├── assets/                # 正式素材（Godot 自动导入，会进包）
+│   ├── fonts/fusion_pixel_12px_zh_hans.woff2  # 内置像素字体（[gui] theme/custom_font）
+│   ├── fonts/licenses/    # 字体许可证原件（Fusion Pixel / Ark Pixel / Cubic 11 / Galmuri）
+│   ├── icons/icon_128.png # 游戏图标（tools/make_icon.gd 生成）
+│   ├── backgrounds/       # 场景 `bg` 指向的 1280×720 满幅图（当前为空，缺图回落纯色）
+│   └── sprites/xiaobai/   # 小白 5 朝向 64×64 + 图集；preview/ 是审阅图（.gdignore，不进包）
+│
+├── vibe_images/           # AI 出图中间产物（有 .gdignore，不导入、不打包；也已 .gitignore）
+│
+├── docs/                  # 设计文档（有 .gdignore：里面有 1 MB 宣传海报，不能被导入器打进 pck）
+│   ├── 美术风格规范.md         # 色板 / 网格 / 描边 / 管线（出图前必读）
+│   ├── 世界观与剧情大纲.md
+│   ├── 分支叙事与游戏状态设计.md
+│   ├── 小白流浪猫生存物语-剧情脚本.md    # 完整剧本（文件名里没有空格）
+│   ├── 小白流浪猫生存物语-游戏档案.md    # 设计基线：变量、标记、结局条件
+│   └── Godot4 项目结构与技术实现.md
+│
+├── devlog/                # 开发日志（开源工作流记录）
+│   ├── README.md
+│   ├── 制作流程与审查规范.md    # 迭代链路 + 三层审查清单 + Godot 静默失败速查表
+│   ├── AI工作流模板.md      # 文件名里没有空格
+│   ├── 快速参考卡片.md
+│   ├── 创作手记.md          # 对外创作手记母本，发版时同步更新（见权威出处表）
+│   └── v01_概念与世界观/ ... v16_高分辨率与字体网格/
+│
+└── exports/               # 导出版本管理（有 .gdignore：导出物不是项目资源，见「导出流程」）
+    │                      # 载荷目录（windows/macos/linux/web）不进 git，只跟踪文档；
+    │                      #   唯一例外是仓库根目录的 publish/（只挡 wasm 与 pck 两个大二进制）
+    ├── README.md          # 版本管理说明
+    ├── v1.0/              # 初始版本
+    │   ├── CHANGELOG.md
+    │   ├── windows/
+    │   ├── macos/
+    │   └── linux/
+    ├── v1.1/ ... v1.7/    # 后续版本
+    ├── v1.8/              # 上线版：四平台 + web/ + modelscope/（只有上传说明）
+    ├── v1.9/              # 手感与版式 + pck 瘦身首次出货
+    └── v2.0/              # 当前版本：基准 1280×720 + 字号上字体网格 + 剧情收束；
+                           #   四平台 + web/ + modelscope/
+                           #   （发到创空间时上传用的 12 个文件在仓库根目录的 publish/，不在这里）
+```
+
+---
+
+## 核心系统设计
+
+### 1. 游戏状态（GameManager.state）
+
+```gdscript
+{
+    "meta": {"version": "2.1", "act": 1, "scene": "s1_01", "cam": "cat", "day": 1, "timestamp": 0},
+    "vars": {"stamina": 70, "health": 100, "trust": 10, "wild": 30},  # 小白属性
+    "npc": {"heart": 0},                                              # 世界心软值
+    "flags": [],                                                      # 剧情标记
+    "history": [],                                                    # 选择历史
+    "ending_gallery": []                                              # 已解锁结局
+}
+```
+
+### 2. 场景数据格式（JSON）
+
+```json
+{
+  "id": "s1_01",
+  "act": 1,
+  "cam": "cat",              // cat / human_pov / monitor / memory / bird
+  "pose": "front",           // 仅 cat 视角：front / three_quarter / left / right / back
+  "day": 1,
+  "time": "傍晚",
+  "bg": "entrance_dusk",
+  "visual": "📦",
+  "speaker": "小白",
+  "beats": ["节拍 1", "节拍 2"],
+  "variants": {              // 可选，根据条件显示不同节拍
+    "variant_name": {
+      "condition": "npc.heart >= 25",
+      "beats": ["额外节拍"]
+    }
+  },
+  "choices": [               // 可选，无 choices 则为回照场景自动推进
+    {
+      "text": "选择文本",
+      "hint": "效果提示",
+      "condition": "flags.opened_window && vars.trust >= 60",  // 可选，不成立就整条不显示
+      "effects": {
+        "vars": {"trust": 10},
+        "npc": {"heart": 5},
+        "flags_add": ["flag_name"],
+        "flags_remove": ["old_flag"]
+      },
+      "next": "s1_02"
+    }
+  ],
+  "next": "s1_02"            // 回照场景使用，自动推进到下一场景
+}
+```
+
+> `effects` 只认 `GameManager.CHOICE_EFFECT_KEYS` 里的四个键
+> （`vars` / `npc` / `flags_add` / `flags_remove`），写错名字会被忽略而不是报错。
+> `counts` 于 2026-11-23 撤下：34 个场景从没给过、没有任何 condition 或结局读过，与死字段
+> `cg` / 无人消费的 `bg` 同形。未来的「生存钟」要加计数器，必须在同一次改动里连消费它的代码一起加。
+> **`hint` 是玩家读到的后果，不是内部字段的复述**：数字（体力 / 健康 / 信任 / 野性 / 心软）与
+> 标记都必须和 `effects` 双向对上，标记走 `ui_check.FLAG_HINT_LABELS` 这张玩家语言表，
+> hint 里出现 `[a-z][a-z_]{2,}` 形式的内部标识即失败。判据与豁免（变体给的 `opened_window` /
+> `called_help` / `ignored` 没有 hint 可写）在 `tools/ui_check.gd` 的 `_check_choice_hint()`。
+> `next` 用哨兵 `ending_demo` 表示「这里交给结局判定」。
+> **每个数据字段都必须有人消费**（2026-11-22 起有门禁）：`ui_check._test_field_consumers()`
+> 把 `data/scenes/` 三层（场景根 / choice / variant）出现过的键与 `SceneController.CONSUMED_KEYS`
+> 对账，`data/endings.json` 与 `EndingSceneController.CONSUMED_KEYS` 对账——`bg` 曾经带着 23 个值
+> 挂了二十个版本没人读，`cg` 指向过九张从没画过的图，两者都是这条断言要拦的形状。
+> `bg` 现在的消费路径是 `SceneController.background_path()` → `assets/backgrounds/<bg>.png`，
+> 名字只允许 `[a-z0-9_]`（`is_valid_filename()` **接受 `..`**，所以不能用它挡路径上跳），
+> 图不在就隐藏 `BackgroundImage`、沿用模板纯色 `Background`——缺素材不会渲染成一块白。
+> `pose` 的消费路径同理：`SceneController.cat_sprite_path()` → `xiaobai_<pose>.png`，**没有默认朝向**
+> （漏写不会让小白自己转过来面对玩家），且回照视角不许带 `pose`——她不在那些画面里。
+> 三条判据在 `ui_check._test_cat_poses()`：cat 场景必须声明、值必须在 `CAT_POSES` 里、每个朝向的文件
+> 必须真的存在，因为「未知名字 → 隐藏节点」是一种不报错的消失。
+> **`beats` 不能为空**：空 beats 的场景一进树就自走，等于同一帧第二次换场景（见「GDScript 硬规则」），
+> `tools/ui_check.gd` 会直接拒绝。
+> 英文可选字段：`beats_en` / `text_en` / `speaker_en` / `time_en`，缺任一个就回落中文。
+> **标记两头都要闭合**（v2.0 起有门禁，两条方向不同的断言一起才算「标记有意义」）：
+> `flags_add` 给出的每个标记必须被某个 `condition` 或 `data/endings.json` 读到
+> （`ui_check._test_flag_lifecycle()`——没人读就等于玩家按了没按，s4_03 的 `fear_human` 历史上是
+> 这么挂了四个版本）；反过来 `condition` 引用的标记必须真的有人给出（`_check_condition_vocabulary()`）。
+> **尾声不要重读结局卡**：第七幕尾声的 `beats` 与该结局 `cat_text` / `echo_text` 之间最长公共片段
+> 有长度上限（`ui_check._test_epilogue_distinct()`）——尾声欠玩家的是结局卡只能概括的那场戏。
+
+### 3. 结局判定（endings.json）
+
+9 种结局按优先级排序，首个满足条件的结局胜出：
+
+判定在 `scripts/core/EndingJudge.gd`：`judge()` 先查 `is_dead()`，再按 `priority` 从高到低
+取第一个满足 `conditions` 的结局，全不满足就是 `survivor`。
+
+| 优先级 | 结局 ID | 条件（`conditions` 原文） | 尾声场景 |
+|--------|---------|--------------------------|----------|
+| 100 | adopted | flags_required: opened_window + trust_human | s7_01 |
+| 90 | granny_home | flags_required: granny_adopted | s7_02 |
+| 80 | rescue | flags_required: called_help | s7_03 |
+| 70 | missed_window | flags_required: opened_window + missed | s7_04 |
+| 60 | street_bond | flags_required: fed + street_spirit；flags_forbidden: opened_window | s7_05 |
+| 50 | cat_leader_end | flags_required: cat_leader；vars: wild >= 60 | s7_06 |
+| 40 | traveler | flags_required: leave_urge | s7_07 |
+| 0 | survivor | 无条件，兜底 | s7_08 |
+| -1 | death | `health <= 0` **或** `stamina <= 0`（由 `is_dead()` 判定，不走 `conditions`） | 无 |
+
+> **`death` 目前打不到**（已知限制，不是 bug 泄漏）：全剧本没有随时间掉血/掉体力的生存钟，
+> 只有选择带来的增减。`tools/reachability.py` 穷举 179,728 条路径，最低值只到
+> health 60 / stamina 25。它仍占结局图鉴一格，作为「体力耗尽」的兜底失败结局保留。
+
+### 4. 场景流程
+
+```
+主菜单 → Act1 (4) → Act2 (4) → Act3 (4) → Act4 (5) → Act5 (4) → Act6 (5)
+        → 结局判定 → Act7 尾声 (8 选 1) → 结局画面
+```
+
+共 34 个场景（Act1-6 26 个 + Act7 尾声 8 个）+ 结局画面 + 主菜单 + 暂停菜单 + 设置 + 存读档 + 结局图鉴。
+
+`Act6/s6_05` 的 `next` 是哨兵 `ending_demo`：`SceneController` 在此调用
+`GameManager.epilogue_scene()`，按 `data/endings.json` 里判中的那条结局的 `epilogue` 字段
+（`s7_01`…`s7_08`，`death` 没有）跳到对应尾声；尾声再遇到 `ending_demo` 时不再路由
+（否则自己跳自己），直接进结局画面。**新结局必须写 `epilogue`**，漏了就是第七幕多一个孤儿场景。
+
+---
+
+## 开发规范
+
+### 1. 场景文件创建
+
+34 个场景文件**一律由模板生成，不要手改单个 `.tscn`**（手改必然漂移）：
+
+```bash
+# 改版式 → 只改 scenes/act1/template_scene.tscn，然后：
+python3 tools/gen_scenes.py           # 写回 34 个场景，保留各自 uid
+python3 tools/gen_scenes.py --check   # 只报告漂移与孤儿场景
+```
+
+生成器只改两处：`uid`（由路径确定性 md5 生成，必须唯一）和 `scene_id`（对应 JSON 数据 ID）。
+模板里的 `scene_id = "PLACEHOLDER"` 是生成器识别锚点，不要改名。
+
+### 2. JSON 数据规范
+
+- 使用 `id` 字段（不是 `scene_id`）
+- `beats` 数组必须存在且**非空**（空 beats 会让场景自走，见 §2）
+- `choices` 数组必须存在（回照场景为空数组 `[]`）
+- 回照场景必须包含 `next` 字段指向下一场景
+- 选择场景的每个 choice 必须包含 `text`、`effects`、`next`
+- `pose` 只在 `cam` 为 `cat` 时出现，取值 `front` / `three_quarter` / `left` / `right` / `back`，
+  没有默认值；判据与消费路径见 §2
+- `visual` / `day` / `time` 由模板的 `VisualLabel` / `DayTimeLabel` 消费，新增字段时
+  要同时确认视图层有没有对应节点
+
+### 3. GDScript 硬规则（违反会「静默失效」而非报错崩溃）
+
+- **autoload 脚本禁止写与之同名的 `class_name`**：Godot 4.4 会报
+  `Class "X" hides an autoload singleton` 并**完全不实例化该 autoload**，游戏照常启动
+- **多行 lambda 不要直接写在换行的函数调用实参里**：解析器报
+  `Unindent doesn't match the previous indentation level`，整个脚本编译失败
+- **`max()` / `min()` 等返回 `Variant` 的调用不要用 `:=` 推断**：
+  写成 `var duration: float = max(0.3, n * 0.04)`
+- **UI 一律用场景内 `Control`，不要用 `CanvasLayer` 承载需要缩放的内容**：
+  `CanvasLayer` 在屏幕坐标系，不继承 content scale，且 4.4 已无 `follow_viewport`
+- **调不存在的 API 名 = 整个脚本编译失败**：4.4 没有 `DisplayServer.screen_get_usable_rect_size()`，
+  正确写法是 `screen_get_usable_rect(0).size`；`InputMap` 也没有
+  `action_set_keys/action_get_keys/action_clear`，只有 `erase_action/add_action/action_add_event`；
+  `String` 没有 `is_valid_integer()`（是 `is_valid_int()`）；`Window` 没有 `content_rect` 属性。
+  写错报 Parse Error，autoload 变成 `Nil`，游戏照常启动但所有依赖它的脚本报
+  `Nonexistent function`——用 `tools/ui_check.tscn` 抓，别靠肉眼。
+  **运行期才炸的那一类**（`Invalid call. Nonexistent function` / `Invalid access to property`）
+  只打一行 SCRIPT ERROR 就中断函数，`await` 的调用方永远等不到返回：`window_probe` 访问
+  `win.content_rect` 时现象是命令挂住不退出、不打印 `RESULT`，不是崩溃栈
+- **同一帧只允许一次 `change_scene_to_file()`**：4.4 只处理最后一次「待换场景」，前一个实例
+  被摘出树却没人释放（实测每个约 12 个 Label + 5 个 ProgressBar 留在 ObjectDB 里，退出时刷一屏
+  RID 泄漏）。所以「复位 + 跳转」不能和紧随其后的第二次跳转连用；
+  `tools/playtest.tscn` 用 ObjectDB 增量上限（400）盯这条，`ui_check` 用「beats 非空」挡数据侧
+- **`Label` / `VBoxContainer` 要写死生长方向**：`grow_vertical = 2`（both）在文字比声明框高时
+  以中心为锚点向两边扩。v1.6 的暂停菜单就这么把「第 1 天 · 第 1 幕」顶进了按钮里。
+  改成 `grow_vertical = 0/1` 钉住一边，`tools/ui_check.gd` 两两比对矩形（只查「不出画布」抓不到重叠）
+- **`%` 格式化的数组实参不要跨行嵌套括号**：`"%s" % [a, b,\n c]]` 这类收尾写错会让整个脚本
+  Parse Error，而自检场景会「没有脚本」地一直跑——现象是命令挂住不退出，不是报错。
+  先 `var ra: Rect2 = ...` 取出来再格式化，可读性也更好
+- **`Alignment` 枚举不在 `Container` 上**：4.4 **没有** `Container.ALIGNMENT_END`，它挂在各个盒容器上，
+  正确写法是 `VBoxContainer.ALIGNMENT_END` / `HBoxContainer.ALIGNMENT_BEGIN`。
+  写错不是「这一项断言失败」，是整个脚本 Parse Error → 自检场景没有脚本 →
+  **命令挂住不退出也不报错**（v1.9 写选项面板几何门禁时实测命中，`ui_check` 因此一度完全不跑）。
+  诊断纪律：验证命令不要接 `| tail`（管道会把输出缓冲掉，错误一行都看不见），
+  先重定向到 `/tmp/*.log` 再 grep `Parse Error` / `SCRIPT ERROR`
+- **`BaseButton` 的键盘激活有两条「没反应但不报错」**（v1.9 做选项列表键盘导航时实测）：
+  ① 它把事件转成 `Ref<InputEventKey>` 再问 `is_action("ui_accept")`，
+  **伪造成 `InputEventAction` 会在类型转换那步被丢掉**——焦点与方向键导航照常有效
+  （那两条走 `Viewport`，用 `is_action`），唯独确认没反应，现象极易误判成「焦点没接上」。
+  ② 键盘激活是「按下标记、**抬起**才 emit `pressed`」，只发按下能到达 `gui_input` 但永远按不下。
+  另外 `keycode` 与 `physical_keycode` **要都填**：引擎默认的 `ui_accept` 绑 keycode，
+  本项目的 `advance` 绑 physical（设置面板重绑写的就是 physical），只填一个漏一半。
+  自检里要这样发（`tools/playtest.gd` 的 `_press_key()`，它是唯一走 `push_input` 的例外，
+  `emit_signal` 会绕过焦点系统）：down 一帧 + up 一帧，两个键字段都设
+
+### 4. Variant 条件语法
+
+```
+npc.heart >= 25
+npc.heart < 70
+vars.trust >= 60
+vars.health < 30
+flags.flag_name
+flags.!flag_name          // 否定
+npc.heart >= 55 && npc.heart < 70  // 复合条件（区间必须互斥，否则会叠加两段文本）
+```
+
+### 5. 自检与版本管理
+
+门禁清单、每条命令与预期输出以 [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md)
+第二节为唯一出处，这里只留三条必须记住的约束：
+
+- **改完代码/数据先跑 `Godot --headless --path . res://tools/ui_check.tscn` 看到 `RESULT PASS`**；
+  导出前全部门禁（静态 / 可玩性 / 真窗口 / 渲染截图 / 字体覆盖 / 漂移 / 可达性 /
+  `make_publish.py --check`）必须全绿。任何一条 `RESULT FAIL` 不许导出。
+- **发版顺序**：先提 `GameManager.GAME_VERSION` 再跑门禁与导出——版本号会显示在主菜单，
+  后提的话导出物和截图量的是上一版的可见文字。
+- **命名**：小更新 v1.x → v1.x+1，大更新 → v2.0；每次导出建 `exports/vX.Y/`
+  （`windows/` `macos/` `linux/` `web/` 四个载荷目录 + `CHANGELOG.md`；发网页版再加
+  `modelscope/上传说明.md`，上传文件本体在根目录 `publish/`）。目录结构、git 忽略规则、
+  CHANGELOG 与工具/AI 平台标注规范以 [exports/README.md](exports/README.md) 为准。
+
+**上传/部署永远在空间仓库的 clone 里做，不在 `aigame/` 里做**（`cp -R publish/. <空间仓库>/`）；
+逐步说明与排障以当前版本 `exports/vX.Y/modelscope/上传说明.md` 为准。**上传由用户本人执行**，
+Agent 不碰账号与 token。
+
+### 6. 导出流程
+
+导出命令、四平台 pck 体积核对、打包泄漏史（`.gdignore` 四目录 + `exclude_filter`）与分发建议
+以 [exports/README.md](exports/README.md) 为唯一出处，这里只留会被静默坑到的三条结论：
+
+- 四个预设的 `exclude_filter` 必须同时排除 `tools/`、`exports/`、`publish/`、`docs/`，且
+  `exports/`、`publish/`、`docs/`、`assets/sprites/*/preview/` 四目录各自的 `.gdignore` 必须在位、
+  下面没有 `.import`——`export_filter="all_resources"` 打的是**被导入过的**图片，不看有没有代码
+  引用它。`ui_check._test_export_presets()` 逐条断言，别靠人记。
+- `publish/` **不要手抄**，只能由 `python3 tools/make_publish.py` 从 `exports/vX.Y/web/` 生成；
+  发布物必须「被 git 跟踪 + 在仓库根目录 + 有名字」。
+- **Windows 的 `.exe` 文件图标换不掉**：4.4 桌面导出不改写 exe 资源段，预设
+  `application/icon` 对它无效（macOS `.icns` 正常，见「已知限制」）。
+- Godot 对 `.gd` 脚本无条件打包，`exclude_filter` 挡不住——`tools/` 下脚本会进 pck
+  （约 90 KB，无场景引用不会执行），是已知取舍。
+
+---
+
+## 待完成内容
+
+### 高优先级
+- [x] 主角小白角色素材（64×64，5 朝向，统一色板）— 见 `assets/sprites/xiaobai/`
+- [x] 设置界面（语言 / 字号 / 缩放 / 全屏 / 帧率 / 音量 / 打字机 / 自动存档 / 键位）— v1.6
+- [x] 游玩内暂停菜单 + 存档/读档/回滚 — v1.6
+- [x] 游戏图标换成小白 — v1.6（`assets/icons/icon_128.png`；macOS `.icns` 与包内图标已核为小白，
+      Windows `.exe` 的文件图标受引擎限制未换掉，见「已知限制」）
+- [x] 窗口尺寸变化画面不跟随的 bug — v1.6（`tools/window_probe.tscn` 守住）
+- [x] 拖窗口 / 点绿灯最大化之后客户区里有一圈黑边 — v1.6.1 用「把窗口锁死在整数倍」修，
+      代价是玩家只能用四个尺寸，**已被 v1.7 推翻**
+- [x] 窗口几乎拖成什么比例 / 分辨率都能正常玩 — v1.7（默认「自适应」：分数倍贴合任意窗口，
+      绿灯最大化归系统管，钉死档位拿工作区按比例夹住）
+- [x] **真游戏能在浏览器里玩** — v1.8（Godot `Web` 预设导出 9 个文件；`manages_window()`
+      修掉「画面缩在角落、点击错位」；浏览器里用 `gl.readPixels` 量过画面几何与真点击）
+- [x] 上线魔搭创空间的上传包与逐步说明 — v1.8（上传用的 12 个文件收在仓库根目录 `publish/` 一个
+      目录里：9 个 `index.*` + `v05_demo.html` + 玩家向 `README.md` + `.gitattributes`，
+      `SHA256SUMS.txt` 可 `shasum -c` 复核，`tools/make_publish.py` 负责重建与上传前对账
+      （2026-11-19 从 `exports/v1.8/modelscope/studio/` 迁来，因为发布物藏在被忽略的目录里，
+      直接导致「推整个源码仓库」那次误传）；逐步说明在 `exports/v1.8/modelscope/上传说明.md`；
+      **实际上传由用户本人执行**，开发侧不碰其账号）
+- [x] 内置像素字体 + 字形覆盖率门禁 — v1.8（Fusion Pixel 12px zh_hans + `tools/font_coverage.gd`，
+      玩家可读文本全覆盖；基线数字见 docs/美术风格规范.md §五）
+- [x] 选项面板半透明后面透出场景占位图 — v1.8（`SceneController._refresh_visual_visibility()`，
+      `playtest` 断言 + `render_shot` 第 5 张图守住）
+- [ ] 美术资源（背景图、角色立绘、CG、NPC）
+- [x] 把角色素材接进场景 — 模板新增 `CatSprite`（192×192 = 64×64 素材 ×3，脚底 y 440、中心 x 320，
+      插画带左下），朝向由场景数据的 `pose` 导演；`visual` 的 emoji 仍居中作道具占位，两者并存
+- [ ] **小白 5 朝向按 2× 网格重出（128 画布）** — 作者 2026-11-22 定了显示 192px、先用现有 64×64 素材
+      ×3 接入，所以这一项**不再是接素材的前置**；只有想要 256px 及以上（实测 ×4 起眼睛糊成黑块、
+      描边断成粗 dashes，细节天花板到了）才需要重出。管线已支持 `canvas=128`
+      （`tools/sprite_process.gd` 的 `BASELINE_RATIO` 与放大上限都按画布比例推导），要一起改的是
+      `tools/make_icon.gd` 的图标与 docs/美术风格规范.md §三 的标注，风格需作者逐张验收
+- [ ] **场景 `visual` 的 15 个 emoji 换成像素图标** — 桌面版靠系统字体能画，网页版没有
+      彩色 emoji 字体就是方框；走 `tools/sprite_process.gd` 管线，风格与尺寸需作者先定
+      （`visual` 字号已是 120px，32×32 是否还合适属于这次要一起定的事）
+- [x] 选项列表的键盘导航 — v1.9（`FocusNav.chain()` + `buttons[0].grab_focus()`，↑↓ 移动、
+      Enter / 空格确认；`playtest._exercise_choice_keyboard()` 真按键盘守住整条链）
+- [x] **所有承载文字的面板背景不透明** — v1.9（`ui_check._test_panel_opacity()`，
+      唯一有意半透明的是 `EchoOverlay` 回照洗色）
+- [x] 选项列表移到对白框上方右半幅 — v1.9（四条几何断言锁住共边距 / 右半 / 贴边 / 底对齐）
+- [x] 打字机三档整体放慢 + 像素字体关掉抗锯齿 — v1.9
+- [x] **基准分辨率 640×360 → 1280×720** — v2.0（模板版式重排 + `gen_scenes.py` 再生成 34 个场景；
+      启动窗口改成「工作区内放得下的最大 16:9 画布」`largest_canvas_for()`，
+      旧的「最大整数倍」在 1280 基准下会让 1080p 开成角落小窗）
+- [x] **字号全部落到内置像素字体的 12px 网格上** — v2.0（`SettingsManager.FONT_GRID = 12` +
+      `FONT_TABLE` 三档重定；`ui_check` 读实例化后**实际生效**的字号断言 `% FONT_GRID == 0`，
+      不 grep 场景文件。根因是笔画宽窄不均而不是抗锯齿，测量留在 `tools/font_grid_probe.tscn`）
+- [x] 死标记兑现成真的门槛 + 尾声不再重读结局卡 — v2.0（`_test_flag_lifecycle()` 与
+      `_test_epilogue_distinct()` 两道新门禁，判据见「核心系统设计 §2」）
+- [x] 撤下玩家看不见的 `counts` 承诺 + 制作备注不再泄漏进玩家可见文本 — v2.0；2026-11-23 连
+      `counts` 键本身一起从 schema 与 `CHOICE_EFFECT_KEYS` 撤掉，choice hint 改为只写玩家语言
+      （`ui_check.FLAG_HINT_LABELS` 双向对账 + 裸内部标识禁令）
+- [x] 主菜单「结局图鉴」入口 — 2026-11-23（未导出）。九格由 `EndingGalleryUI.build()` 一处生成，
+      结局画面与图鉴覆盖层共用，两处的格子文本逐格对账（`ui_check._test_ending_gallery()`）；
+      真点一次按钮 + 真按一次 Esc 由 `playtest._exercise_main_menu()` 守住
+- [ ] 音频素材（BGM、音效；总线与音量控制已就位）
+- [ ] Windows `.exe` 的文件图标（4.4 的 Windows 导出不改写 exe 资源段，需外部 PE 资源工具；本机无 Windows 未验证）
+- [ ] 场景过渡特效
+
+### 中优先级
+- [ ] 结局 CG 图片（原 `endings.json` 里的 `cg` 是「路径写好了但没有任何视图读它」的死数据，
+      2026-11-22 随字段消费点门禁一起撤下；要做 CG 就同时加回字段与消费它的代码，别只写路径）
+- [ ] 场景正文的英文文本（`beats_en` / `text_en`，目前只本地化了 UI 与结局文本）
+- [ ] 生存钟（让 `death` 结局真能打到，需要重新平衡 34 个场景的体力/健康收支）
+
+### 低优先级
+- [ ] 更多语言（框架已支持，加一份 `data/i18n/<locale>.json` 即可）
+- [ ] 成就系统
+- [ ] Steam 集成
+
+---
+
+## 已知限制（v2.0，别当成 bug 反复查）
+
+| 现象 | 原因 | 处理 |
+|------|------|------|
+| 自适应档下像素不是绝对锐利 | 「窗口随便拖」和「每个素材像素严格对齐整数格」在数学上不能同时成立：画面按 1.5625 这样的倍率放大，像素宽窄会差 1 px | 这是 v1.7 的选择（玩家的需求优先）。要绝对锐利就在设置里切「整数倍」档，或钉 2×/3×/4×/6×；`render_shot` 截的 5 张图始终是 1280×720 的 1× 画面，版式与真机一致 |
+| 1080p 上 1280×720 只有 1.5 倍，不是整数倍 | 基准从 640×360 升上来换来的：640 基准在 1080p 恰好 ×3，1280 基准只能 ×1.5。引擎的 `content_scale_stretch` 只有 INTEGER / FRACTIONAL 两档，**没有「吸附到 1.5」这种写法** | 保持。1.5 倍是最近邻复制的像素排布不均（笔画有的 2px 有的 3px），不是抗锯齿糊：字号已经全部在 12px 网格上，栅格化本身是均匀的。要绝对整倍只能 2560×1440 及以上，或把窗口钉 1×/2× 用「整数倍」档 |
+| 选项面板的高度每个场景不一样（2 个选项 120、4 个 248） | 作者 2026-11-22 定的：16 个选项场景里 13 个只有 2 个选项，按 4 个钉死就是在插画上盖一块空板 | 保持。下沿钉在 708、只往上收缩，所以选择时刻面板不会下移；`playtest._check_choice_band()` 盯「面板高 == 内容高」，空板回来必红 |
+| 非 16:9 窗口里画面两侧（或上下）有黑边 | `stretch/aspect="keep"` 绝不拉伸，这是美术硬规则 | 保持。黑边是窗口形状的问题，不是倍率算错；`window_probe._test_visible()` 断言「画面恰好填满一条边」，两条边都没填满才算 bug |
+| 窗口比工作区大时会被代码改小 | 那种尺寸画面必然有一部分在屏幕外、标题栏够不着，玩家什么也做不了 | 保持，且**只**在这一种情况动窗口；`clamp_keep_ratio()` 按比例夹，不改形状 |
+| `death` 结局打不到 | 没有随时间掉血/掉体力的机制，穷举 179,728 条路径最低只到 health 60 / stamina 25 | 保留为兜底失败结局；要真做得加生存钟 |
+| s6_04「走向公园」效果为空 | 有意的「无路可选」节拍，只推进剧情 | 保持 |
+| 全屏切换只能手测 | `--windowed` 自检会抢屏幕，headless 拿不到真实窗口 | `window_probe` 覆盖窗口态，全屏靠人工 |
+| 桌面版下载不要指望魔搭创空间 | 静态空间承载不了 68–176 MB 那个量级的文件：实测线上 `小白流浪猫生存物语.exe`（95 MB）、`linux/…x86_64`（68 MB）、`macos/….app/Contents/MacOS/小白：流浪猫生存物语`（170 MB，**无扩展名**）全 **404**，只有 2 MB 的散装 `.pck` 能 serve（206） | 保持：空间只放网页版（作者 2026-11-19 确认「只是网页版每次用最新版」）。桌面包留在本地 `exports/vX.Y/`，要分发走 itch.io / Steam 或单独的文件托管 |
+| Windows `.exe` 的文件图标还是 Godot 机器人 | 4.4 桌面导出不改写 exe 的 `.rsrc`：`embed_pck` 两种取值下产出的 exe 都与导出模板逐字节相同，预设 `application/icon` 填 PNG/`.ico` 都不生效 | 已知引擎限制；macOS `.icns` 与 pck 内项目图标都是小白。要换需外部 PE 资源工具，本机无法验证，未做 |
+| 网页版「全屏」与「画面缩放」的窗口尺寸部分不起作用 | 网页的窗口归浏览器/页面：`Window.set_size()` 只缩小引擎自己的 viewport，画布仍挂在浏览器给的位置（v1.8 实测：要 640×360 之后 `win=(640,360)` 而画布还是 1242×1326） | 保持。`manages_window()` 在 `web` 返回 false；字号 / 音量 / 语言 / 打字机 / 整数倍清晰度仍生效。已在空间 README 对玩家说明 |
+| 网页版场景 `visual` 的 15 个 emoji 显示成写着十六进制的方框 | 浏览器不给 Godot 任何系统字体，任何 CJK 字体都不画 emoji；桌面版靠系统回退能画 | 已知占位，等 32×32 像素图标替换。`font_coverage` 对它显式豁免并按字段来源判定，字体本身缺一个字仍会 FAIL |
+| 网页版存档会随浏览器/缓存清掉 | Web 的 `user://` 落在 IndexedDB，换浏览器、换设备即不通用 | Web 固有行为，不是 bug；空间 README 已提示 |
+| 选项列表按回车「没反应」，但方向键有效 | 4.4 `BaseButton` 的键盘确认只认真 `InputEventKey`（伪造 `InputEventAction` 在类型转换那步被丢掉），且按下只标记、**抬起**才 emit `pressed` | v1.9 已修（`FocusNav.chain()` + `grab_focus()`）。写自检时必须 down+up 各发一帧、`keycode` 与 `physical_keycode` 都填，见「GDScript 硬规则」 |
+
+---
+
+## 常见问题
+
+### Q: 如何添加新场景？
+1. 在 `data/scenes/actX/` 创建 JSON 文件
+2. 运行 `python3 tools/gen_scenes.py`（从 `scenes/act1/template_scene.tscn` 重新生成全部 `.tscn`）
+3. 在上一场景的 choice 或 next 中引用新场景 ID
+4. 跑 `Godot --headless --path . res://tools/ui_check.tscn` 确认引用链完整
+
+不要手改单个场景 `.tscn`——所有布局问题都应改模板后再生成，否则 34 个文件会各自漂移。
+
+### Q: 界面全是空的 / 点击没反应，但引擎不报错？
+这是 Godot 的「静默失效」：GDScript 解析失败只打印一行错误，节点会正常存在但没有脚本。
+按 [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md) 的「Godot 静默失败速查表」排查，
+最小动作是跑一次 `tools/ui_check.tscn`——它会检查每个脚本能否 `can_instantiate()`、每个 autoload 是否存在。
+
+### Q: 像素显示模糊 / 窗口尺寸不对？
+先分清是**缩放**糊还是**字形**糊，修法完全不同：
+
+- 缩放：核对「用户核心要求 §3 → 像素显示规范」那组 `project.godot` 取值与缩放档位表；
+  改基准必须同时改 `GameManager.BASE_VIEWPORT`（`ui_check` 断言两者一致）。**分数倍下像素
+  不可能绝对锐利**是 v1.7 的取舍，不是 bug——要绝对锐利就切「整数倍」档或钉一档。
+- 字形：看「UI 版式与可读性硬规则 §6」的字体栅格化一条。**想「更清晰」不要换字体**——
+  换字体＝换笔形＝换风格，那是美术决策，只动渲染方式就能把 Fusion Pixel 自己的 8×8 网格还回来。
+- 回归验证：`Godot --path . --windowed res://tools/window_probe.tscn`（读
+  `Window.get_screen_transform()` 的实际画面倍率与偏移，不看引擎声称的值）。
+
+### Q: 窗口里有一圈黑边（画面没铺满客户区）？
+两种黑边处理完全相反，判据都在「缩放档位」一节与「已知限制」表里：**窗口不是 16:9 时短边留黑边
+是设计**（绝不拉伸；画面恰好填满一条边即正常，两条边都没填满才是倍率没跟上）；**窗口比工作区大**
+则 `clamp_keep_ratio()` 按比例夹回。「客户区零黑边」只在 `int` 档断言。
+v1.6.1 曾把第一种当 bug 修、把玩家锁死在四个尺寸上，已被 v1.7 推翻——不要走回头路。
+**别用 `--path .` 去测导出包**——那样跑的是源码树，pck 根本没参与。
+
+### Q: 暂停菜单 / 设置面板里文字被按钮压住？
+`tools/render_shot.tscn` 截 5 张真窗口图（`/tmp/xiaobai_shots/`），先看图再改版式。
+矩形重叠由 `ui_check` 的 `_test_pause_panel` 两两比对 `get_global_rect()` 抓；
+根因通常是 `grow_vertical = 2`：文字比声明框高时它会以中心为锚点向两边扩，把邻居顶掉。
+
+### Q: 面板后面透出底下的场景图 / 该不该做成不透明？
+判据是一句话：**承载文字的背景必须 `a == 1.0`**（v1.9 起）。全项目唯一有意半透明的是
+场景模板的 `EchoOverlay`（回照画面洗色，`a` 0.15 / 0.1 / 0.3 / 0.1），它盖的是图不是字。
+`ui_check._test_panel_opacity()` 按 `WASH_NODES = ["EchoOverlay"]` 走**二选一**断言：
+白名单里的必须 `0 < a < 1`（被顺手改成 1.0 同样失败），其余必须 `a == 1.0`；
+`SceneController.ECHO_OVERLAY_COLORS` 那张运行期查表另外单独断言。
+两类容易误伤的要分清：`font_color` 上 0.8–0.9 的 alpha 是**文字**的弱化，不是背景，不归这条管；
+「占位图只在 `visual` 有值时显示」是可见性逻辑（`_refresh_visual_visibility()`），不是透明度逻辑
+——2026-11-22 选项列搬进底部带之后，它已经不需要为选项让位了。
+
+### Q: 选项列表按回车没反应，但 ↑↓ 有效？
+两件事，都是「没反应但不报错」，v1.9 实测：
+
+1. `BaseButton` 的键盘确认只认真 `InputEventKey`——它把事件转成 `Ref<InputEventKey>`
+   再问 `is_action("ui_accept")`，伪造成 `InputEventAction` 在类型转换那步就被丢掉。
+   方向键与焦点导航走 `Viewport`（用 `is_action`），所以**照常有效**，现象特别容易误判成
+   「焦点没接上」。
+2. 键盘激活是「按下标记、**抬起**才 emit `pressed`」，只发按下能到达 `gui_input` 但按不下。
+   另外 `keycode` 与 `physical_keycode` 要都填（`ui_accept` 绑 keycode，本项目 `advance` 绑 physical）。
+
+游戏侧接线只有三行（`SceneController._show_choices()` 末尾）：`FocusNav.chain(buttons)`
+（必须在 `visible = true` 之前）→ `choice_panel.visible = true` → `buttons[0].grab_focus()`。
+`_input()` 在 `is_showing_choices` 为真时直接 return 且**不**调 `set_input_as_handled()`，
+所以键盘事件还能走到被聚焦的按钮，同时 `advance` 不会既跳台词又选中选项。
+回归由 `playtest._exercise_choice_keyboard()` 真按键盘走一遍（它是唯一必须 `push_input` 的阶段，
+`emit_signal` 会绕过焦点系统，那样测的是「我能不能触发按钮」而不是「玩家按键盘有没有用」）。
+**别按直觉去改 `focus_mode`**——探针证明动态新建的按钮本来就能被按下。
+
+### Q: 自检命令挂住不退出、也不报错？
+九成是 `tools/ui_check.gd`（或某个 autoload）**编译失败**了——场景节点还在但没有脚本，
+于是永远不会 `quit()`。看日志里有没有 `SCRIPT ERROR: Parse Error`，别加超时硬扛。
+**第二种成因**：自检脚本跑到一行**运行期**才炸的 API（`Invalid access to property 'content_rect'`
+这类），日志里有一行 SCRIPT ERROR，但协程已经停在 `await` 上，`quit()` 再也不会执行——
+现象是「挂住」而不是崩溃，`--quit-after` 治不了它。`ui_check` 会打印 `SUMMARY checks=<n>`，
+`checks=0` 就是假绿。
+
+### Q: 怎么改键位 / 加一个可重绑动作？
+键位存在 `user://settings.json` 的 `keybinds` 里，由 `SettingsManager.bind_event()` 写入，
+`_apply_keybinds()` 每次重建 `InputMap`。加新动作要同时改 `ACTION_*` 常量、
+`REBINDABLE_ACTIONS`、`DEFAULT_KEYBINDS` 三处，并在 `data/i18n/*.json` 补标签，
+否则设置面板的「按键」页会显示键名而不是译文。
+
+### Q: AI 直接生成的图片能当素材用吗？
+不能。1024 出图网格不对齐、背景抠不干净、配色每张不一样，**必须过
+`tools/sprite_process.gd` 管线**（块距探测 → 众数降采样 → 抠底 → 吸附色板 → 整数放大 +
+脚底基线），命令与验收标准（`64×64 RGBA`、`distinct_raw_colors ≤ 10`）以
+[docs/美术风格规范.md](docs/美术风格规范.md) §四为准。
+
+### Q: 如何修改结局条件？
+编辑 `data/endings.json` 的 `conditions`（`flags_required` / `flags_forbidden` / `vars`），
+判定按 `priority` 从高到低取第一个满足者；`death` 不看 `conditions`，由
+`EndingJudge.is_dead()`（`health <= 0` 或 `stamina <= 0`）短路。
+**改完必须跑 `python3 tools/reachability.py`**——它穷举所有选择路径，会直接告诉你
+哪个结局变得打不到了（退出码 0 = 9 个全可达，1 = 有不可达）。**当前基线是 8/9，退出码 1**：
+唯一不可达的是 `death`（没有生存钟，见「已知限制」）。所以判回归看的是「有没有掉出
+`granny_home` / `street_bond` / `cat_leader_end` / `traveler` / `survivor` / `missed_window` /
+`adopted` / `rescue` 这 8 个」，而不是退出码本身。
+
+### Q: 如何测试单个场景？
+在 Godot 编辑器中打开对应 .tscn 文件，点击运行按钮。
+需要脚本级断言时用 `Godot --headless --path . res://tools/ui_check.tscn`。
+
+### Q: 导出失败怎么办？
+1. 检查 `project.godot` 中 `textures/vram_compression/import_etc2_astc=true`
+2. 确认已安装导出模板（编辑器 → 管理导出模板）
+3. 检查场景文件 uid 是否唯一（`tools/ui_check.gd` 的 `_test_scene_uids` 会报重复）
+
+### Q: pck 为什么一版比一版大？
+判据一句话：**只要 `export_filter="all_resources"` 在，任何被导入过的图片都会进每个平台的包**，
+不管有没有代码引用它。闸门是「四目录 `.gdignore` + 四预设 `exclude_filter` 列全 `tools/*`、
+`exports/*`、`publish/*`、`docs/*`」，`ui_check._test_export_presets()` 成对断言。
+诊断：导出日志 `grep -c "res://exports/"`，或在 pck 字节里数 `exports/v1` / `res://docs` 出现次数。
+历次泄漏（icns 数据、Web PNG 索引条目、`publish/`、`docs/` 海报 −40.1%）的完整数字与叙事见
+[exports/README.md](exports/README.md)「包体大小」一节。
+
+### Q: 网页版怎么导出、怎么传？
+`Godot --headless --export-release "Web" exports/vX.Y/web/index.html` 产出 9 个**同前缀同目录**
+的 `index.*`（改名/分子目录就 404；`thread_support=false` 不需要 COOP/COEP）。之后
+`python3 tools/make_publish.py` 生成根目录 `publish/`、`--check` 做上传前门禁；上传只需把
+`publish/` 一个目录拷进**空间仓库的 clone**。完整步骤、`curl` 字节指纹判据与排障
+以当前版本 `exports/vX.Y/modelscope/上传说明.md` 为准；
+**上传由用户本人执行，Agent 不碰账号与 token。**
+
+### Q: 创空间打开还是旧版？
+先量线上 serve 的是哪一份再改代码：`curl -sSL <空间>/ | wc -c` 按字节数区分
+Godot 入口页与 v05 原型（判据数字见上一条指向的上传说明；这站点 `HEAD` 返 403，
+必须用带 Range 的 GET）。判出来是旧版 = 发布物根本没进去。
+根因与修法（静态空间永远 serve 根 `index.html` 的**内容**；发布物必须「被 git 跟踪 +
+在根目录 + 有名字」）见上一条与 [exports/README.md](exports/README.md)「文件夹结构」。
+
+### Q: 网页版画面只占角落一块、点击还点不中？
+v1.8 已修，根因与判据见「设置系统 → 平台差异」：`Window.set_size()` 在 Web 上只缩小引擎
+自己的 viewport，判据只有 `GameManager.window_is_ours()` 一处。若再出现，先查是不是有人绕过了
+`manages_window()`；回归只能在真浏览器里做（`gl.readPixels` 量包围盒，填满一条边、居中、仍 16:9）。
+
+### Q: 网页版中文变成写着十六进制的方框？
+浏览器不给 Godot 任何系统字体，缺字形不报错只画方框——v1.8 起已内置像素字体，机制与
+覆盖率门禁见 [docs/美术风格规范.md](docs/美术风格规范.md) §五。剩下的方框只应是场景 `visual`
+的 emoji 占位（见「待完成内容」）。
+
+### Q: 改了图标设置，Windows 的 exe 图标还是 Godot？
+引擎限制不是配置问题：4.4 桌面导出不改写 exe 资源段（实测 exe 与导出模板逐字节相同）。
+macOS `.icns` 正常，可解 `ic07` 与源图比像素核对。详见「已知限制」表。
+
+### Q: 命令行验证命令在 macOS 上跑不了？
+- macOS 没有 `timeout`，需要 `brew install coreutils` 后用 `gtimeout`，或直接用 Godot 自身的 `--quit-after`。
+- 有 Godot 编辑器打开着本项目时，headless 渲染/导出可能互相争抢 `.godot/imported` 缓存而卡死；先关掉编辑器再跑验证。
+
+---
+
+## 关键文件路径
+
+| 功能 | 文件路径 |
+|------|----------|
+| 游戏状态 | `scripts/core/GameManager.gd` |
+| 场景控制器 | `scripts/scenes/SceneController.gd` |
+| 结局判定 | `scripts/core/EndingJudge.gd` |
+| 结局画面 | `scripts/scenes/EndingSceneController.gd` |
+| 状态栏 UI | `scripts/ui/StatusUI.gd`（挂在模板里的 `StatusPanel`，不是 autoload） |
+| 数据加载 | `scripts/data/DataLoader.gd` |
+| 存档管理 | `scripts/core/StateManager.gd` |
+| 场景模板 | `scenes/act1/template_scene.tscn`（所有场景的唯一布局来源） |
+| 设置系统 | `scripts/core/SettingsManager.gd`（autoload）+ `scripts/ui/SettingsUI.gd` + `scenes/settings.tscn` |
+| 暂停菜单 | `scripts/ui/PauseMenuUI.gd` + `scenes/pause_menu.tscn` |
+| 存/读档 | `scripts/ui/SaveLoadUI.gd` + `scenes/save_load.tscn` + `StateManager.gd` |
+| 结局图鉴 | `scripts/ui/EndingGalleryUI.gd`（`static build()`）+ `scenes/ending_gallery.tscn`；九格由 `state.ending_gallery` 决定解锁 |
+| 键盘导航 | `scripts/ui/FocusNav.gd` |
+| 文案表 | `data/i18n/zh.json` + `data/i18n/en.json` |
+| 游戏图标 | `assets/icons/icon_128.png`（`tools/make_icon.gd` 生成） |
+| 音频总线 | `audio/default_bus_layout.tres`（`tools/make_bus_layout.gd` 生成） |
+| 静态自检 | `tools/ui_check.gd` + `tools/ui_check.tscn` |
+| 可玩性测试 | `tools/playtest.gd` + `tools/playtest.tscn` |
+| 真窗口缩放验证 | `tools/window_probe.gd` + `tools/window_probe.tscn` |
+| 渲染截图 | `tools/render_shot.gd` + `tools/render_shot.tscn`（5 张图） |
+| 各门禁项数与预期输出 | devlog/制作流程与审查规范.md（唯一出处） |
+| 字形覆盖率 | `tools/font_coverage.gd`（`ui_check._test_font_coverage()` 共用同一份判据） |
+| 笔画宽度测量（字号为何上网格） | `tools/font_grid_probe.gd/.tscn`（`FONT_GRID = 12` 的实测出处） |
+| 内置像素字体 | `assets/fonts/fusion_pixel_12px_zh_hans.woff2`（`project.godot` 的 `[gui] theme/custom_font`） |
+| 结局可达性 | `tools/reachability.py` |
+| 场景生成器 | `tools/gen_scenes.py` |
+| 网页版产物 | `exports/vX.Y/web/`（9 个同前缀 `index.*`；包体数字见 exports/README.md） |
+| 创空间上传包 | `publish/`（**空间根目录应有的整套 12 个文件**：9 个 `index.*` + `v05_demo.html` + 玩家向 `README.md` + `.gitattributes`，另加 `SHA256SUMS.txt` 与 `.gdignore`） |
+| 上传包生成器 | `tools/make_publish.py`（从最新 `exports/vX.Y/web/` 拷齐 + 重写清单；`--check` 是传之前的门禁） |
+| 上传说明 | `exports/vX.Y/modelscope/上传说明.md`（只有这一份文档，文件本体在 `publish/`） |
+| 美术风格规范 | `docs/美术风格规范.md`（色板 / 网格 / 描边 / 管线） |
+| 素材管线 | `tools/sprite_process.gd` + `tools/palette_probe.gd` |
+| 角色素材 | `assets/sprites/xiaobai/`（5 朝向 64×64 + `xiaobai_sheet.png`） |
+| 流程与审查规范 | `devlog/制作流程与审查规范.md` |
+| 开发日志索引 | `devlog/README.md`（v01–v16 一览） |
+| 网页版上线记录 | `devlog/v14_网页版上线与自带像素字体/README.md` |
+| 本版（v2.0）记录 | `devlog/v16_高分辨率与字体网格/README.md` |
+| 剧情脚本 | `docs/小白流浪猫生存物语-剧情脚本.md`（文件名里没有空格） |
+| 结局数据 | `data/endings.json` |
+| 场景数据 | `data/scenes/act1-7/` |
+
+**autoload 只有 4 个**：`GameManager`、`StateManager`、`DataLoader`、`SettingsManager`
+（顺序即启动顺序，`SettingsManager` 最后，因为它要用 `DataLoader` 读 i18n）。
+`EventBus` 在 v1.3「修复全部 28 个 Bug」那一轮删除（提交 bc66937）——它只转发信号、没有状态，
+留着就多一个「看起来存在其实是 Nil」的坑。给 autoload 脚本写同名 `class_name` 会让单例被"遮蔽"而永不实例化。
+
+---
+
+## 版本历史
+
+版本记录的**唯一权威出处是 [exports/README.md](exports/README.md) 的「当前版本」表**
+（含每版内容、门禁计数与工具/AI 平台标注），本文件不再复述。速览：
+v2.0（2026-11-20，当前）= 基准 1280×720 + 字号上字体网格 + 剧情收束；v1.9 = 手感与版式 + pck 瘦身首次出货；
+v1.8 = 网页版上线 + 内置像素字体；
+v1.7 = 窗口归玩家与分数倍自适应；v1.6 = 设置系统与暂停菜单。完整 v1.0→v2.0 见上述表格。
+
+---
+
+**最后更新：** 2026-11-20  
+**维护者：** 任何 AI 助手/agent 均可接手

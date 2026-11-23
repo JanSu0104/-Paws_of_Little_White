@@ -1,68 +1,172 @@
-## 存档管理UI
 class_name SaveLoadUI
 extends Control
 
-signal save_requested(slot: int)
-signal load_requested(slot: int)
+## "save" writes to slots 1-5; "load" reads them plus the autosave row (which the player can
+## read but not write - 自动存档 and F5 own that file).
+var mode := "save"
 
-@onready var slot_container: VBoxContainer = $Panel/SlotList
-@onready var mode_label: Label = $Panel/ModeLabel
+const AUTO_SLOT := -1
+const INFO_WIDTH := 920.0
+const DELETE_WIDTH := 144.0
+const ROW_SIZE := Vector2(1080, 60)
 
-var is_save_mode: bool = true
-var slot_button_scene: PackedScene = null
+@onready var title_label: Label = $TitleLabel
+@onready var status_label: Label = $StatusLabel
+@onready var hint_label: Label = $HintLabel
+@onready var row_box: VBoxContainer = $RowBox
+
+var _rows: Array = []
+var _buttons: Array = []
+
+## A destructive action needs a second click on the same row, so one stray Enter cannot
+## overwrite an hour of progress.
+var _pending_slot := 0
 
 
 func _ready() -> void:
-	hide()
-	refresh_slots()
+	SettingsManager.settings_changed.connect(_on_setting_changed)
+	rebuild()
 
 
-## 打开存档界面
-func open(save_mode: bool = true) -> void:
-	is_save_mode = save_mode
-	mode_label.text = "保存存档" if save_mode else "读取存档"
-	refresh_slots()
-	show()
-
-
-## 刷新存档槽位显示
-func refresh_slots() -> void:
-	for child in slot_container.get_children():
+func rebuild(focus_slot: int = 0) -> void:
+	for child in row_box.get_children():
 		child.queue_free()
+	_rows.clear()
+	_buttons.clear()
 
-	for i in range(StateManager.MAX_SAVE_SLOTS):
-		var slot_data = StateManager.get_slot_info(i)
-		var btn = _create_slot_button(i, slot_data)
-		slot_container.add_child(btn)
+	var px: int = SettingsManager.font_px("button")
+	for slot in _slot_list():
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 16)
+		row_box.add_child(line)
+
+		var info := Button.new()
+		info.custom_minimum_size = Vector2(INFO_WIDTH, ROW_SIZE.y)
+		info.text = _row_text(slot)
+		info.add_theme_font_size_override("font_size", px)
+		info.pressed.connect(_on_slot_pressed.bind(slot))
+		line.add_child(info)
+		_buttons.append(info)
+
+		var row := {"slot": slot, "info": info}
+		if slot != AUTO_SLOT:
+			var del := Button.new()
+			del.custom_minimum_size = Vector2(DELETE_WIDTH, ROW_SIZE.y)
+			del.text = SettingsManager.t("save.delete")
+			del.add_theme_font_size_override("font_size", px)
+			del.pressed.connect(_on_delete_pressed.bind(slot))
+			line.add_child(del)
+			_buttons.append(del)
+			row["del"] = del
+		_rows.append(row)
+
+	_relabel()
+	FocusNav.chain(_buttons)
+	if not _buttons.is_empty():
+		(_buttons[0] as Button).grab_focus()
 
 
-## 创建槽位按钮
-func _create_slot_button(slot_index: int, slot_data: Dictionary) -> Button:
-	var btn = Button.new()
+func _slot_list() -> Array:
+	var slots: Array = []
+	if mode == "load":
+		slots.append(AUTO_SLOT)
+	for i in range(1, StateManager.MAX_SAVE_SLOTS + 1):
+		slots.append(i)
+	return slots
 
-	if slot_data.is_empty():
-		btn.text = "空槽位 %d" % (slot_index + 1)
+
+func _relabel() -> void:
+	title_label.text = SettingsManager.t("save.title") if mode == "save" else SettingsManager.t("save.load_title")
+	hint_label.text = SettingsManager.t("save.hint")
+	title_label.add_theme_font_size_override("font_size", SettingsManager.font_px("title"))
+	hint_label.add_theme_font_size_override("font_size", SettingsManager.font_px("dense"))
+	status_label.add_theme_font_size_override("font_size", SettingsManager.font_px("hud"))
+	for row in _rows:
+		var slot := int(row.slot)
+		(row.info as Button).text = _row_text(slot)
+		if row.has("del"):
+			(row.del as Button).text = SettingsManager.t("save.delete")
+
+
+func _row_text(slot: int) -> String:
+	var head: String = SettingsManager.t("save.autosave_slot")
+	if slot != AUTO_SLOT:
+		head = SettingsManager.t("save.slot") % slot
+	var info: Dictionary = StateManager.get_slot_info(slot)
+	if info.is_empty():
+		return "%s · %s" % [head, SettingsManager.t("save.empty")]
+
+	var where := SettingsManager.t("scene.day") % int(info.day)
+	var scene_data: Dictionary = GameManager.scenes_data.get(String(info.scene), {})
+	var time := GameManager.localised_time(String(scene_data.get("time", "")))
+	if time != "":
+		where = SettingsManager.t("save.where") % [int(info.day), time]
+
+	return "%s · %s · %s" % [head, _format_timestamp(String(info.timestamp)), where]
+
+
+## Saves store ISO "2026-11-18T12:30:45"; the list only has room for date and minutes.
+func _format_timestamp(raw: String) -> String:
+	var trimmed := raw.replace("T", " ")
+	return trimmed.substr(0, 16) if trimmed.length() >= 16 else trimmed
+
+
+func _on_setting_changed(key: String) -> void:
+	if key == "language" or key == "font_size":
+		rebuild()
+
+
+func _on_slot_pressed(slot: int) -> void:
+	if mode == "save":
+		_write(slot)
 	else:
-		var scene_name = slot_data.get("current_scene", "未知")
-		var play_time = slot_data.get("play_time", 0)
-		var time_str = _format_time(play_time)
-		btn.text = "槽位 %d: %s [%s]" % [slot_index + 1, scene_name, time_str]
-
-	btn.pressed.connect(_on_slot_pressed.bind(slot_index))
-	return btn
+		_read(slot)
 
 
-func _on_slot_pressed(slot_index: int) -> void:
-	if is_save_mode:
-		save_requested.emit(slot_index)
+func _write(slot: int) -> void:
+	if slot < 1:
+		return
+	if StateManager.has_save(slot) and _pending_slot != slot:
+		_pending_slot = slot
+		_say(SettingsManager.t("save.overwrite"))
+		return
+	_pending_slot = 0
+	if StateManager.save_game(slot):
+		_say(SettingsManager.t("save.done") % slot)
 	else:
-		load_requested.emit(slot_index)
-	hide()
+		_say(SettingsManager.t("save.failed"))
+	rebuild()
 
 
-func _format_time(seconds: int) -> String:
-	var hours = seconds / 3600
-	var minutes = (seconds % 3600) / 60
-	if hours > 0:
-		return "%d时%d分" % [hours, minutes]
-	return "%d分" % minutes
+func _read(slot: int) -> void:
+	var ok := StateManager.load_auto_save() if slot == AUTO_SLOT else StateManager.load_game(slot)
+	if not ok:
+		_say(SettingsManager.t("save.nothing"))
+		return
+	_pending_slot = 0
+	_say(SettingsManager.t("save.loaded") % slot if slot > 0 else SettingsManager.t("save.autosaved"))
+	GameManager.close_all_overlays()
+	GameManager.goto_scene(String(GameManager.state.meta.scene))
+
+
+func _on_delete_pressed(slot: int) -> void:
+	if _pending_slot != slot:
+		_pending_slot = slot
+		_say(SettingsManager.t("save.delete_confirm"))
+		return
+	_pending_slot = 0
+	StateManager.delete_save(slot)
+	_say(SettingsManager.t("save.deleted") % slot)
+	rebuild()
+
+
+func _say(text: String) -> void:
+	status_label.text = text
+
+
+func _input(event: InputEvent) -> void:
+	if not GameManager.is_top_overlay(self):
+		return
+	if event.is_action_pressed("pause_menu"):
+		GameManager.close_top_overlay()
+		get_viewport().set_input_as_handled()

@@ -14,21 +14,32 @@ config/name="小白：流浪猫生存物语"
 config/description="一只被人类遗弃的小猫，如何在陌生的城市里独自生存，最终找到属于自己的归宿"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://assets/icons/icon_128.png"
 
 [autoload]
 
 GameManager="*res://scripts/core/GameManager.gd"
 StateManager="*res://scripts/core/StateManager.gd"
-EventBus="*res://scripts/core/EventBus.gd"
 DataLoader="*res://scripts/data/DataLoader.gd"
+SettingsManager="*res://scripts/core/SettingsManager.gd"
+
+[audio]
+
+buses/default_bus_layout="res://audio/default_bus_layout.tres"
 
 [display]
 
-window/size/viewport_width=320
-window/size/viewport_height=180
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=2560
+window/size/window_height_override=1440
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+window/stretch/scale_mode="fractional"
+
+[gui]
+
+theme/custom_font="res://assets/fonts/fusion_pixel_12px_zh_hans.woff2"
 
 [rendering]
 

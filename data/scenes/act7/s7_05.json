@@ -1,9 +1,19 @@
 {
-  "scene_id": "s7_05",
+  "id": "s7_05",
   "act": 7,
-  "title": "野性",
-  "location": "野外",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": null
+  "cam": "cat",
+  "pose": "front",
+  "day": 7,
+  "time": "夜",
+  "bg": "alley_night",
+  "visual": "🌙",
+  "speaker": "小白",
+  "beats": [
+    "八点整，老位置三颗粮，还带一点汤。",
+    "它等拖鞋声上了楼，才从空调外机后面绕出来。",
+    "嚼得很响。谁也不用看谁。",
+    "第七个夜晚，也是第一个不用抢的夜晚。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
 }

@@ -27,8 +27,27 @@ dist/
 *.x86_64
 *.arm64
 
+# 导出载荷（交付品，不进版本库）：只留 CHANGELOG.md / README.md / 上传说明等文档。
+# 必须按目录挡，不能只写 *.pck / *.wasm——macOS 的引擎二进制在
+# exports/v*/macos/*.app/Contents/MacOS/小白：流浪猫生存物语，**没有扩展名**，
+# 实测占 1,586 MB / 全部未跟踪体积 1,735 MB 的大头（9 版 × 176 MB）。
+exports/v*/windows/
+exports/v*/macos/
+exports/v*/linux/
+exports/v*/web/
+# publish/ 是创空间上传包，11 个小文件（含 .gdignore / .gitattributes / SHA256SUMS.txt）进 git，
+# 只挡 index.wasm 43 MB 与 index.pck 2 MB 两个大二进制——一条命令就能从 exports/v*/web/ 拷回来：
+#     python3 tools/make_publish.py
+publish/index.wasm
+publish/index.pck
+
 # Logs
 *.log
+
+# AI 出图中间产物（sprite_process.gd 的源图，12 张约 9.8 MB）。
+# 目录里有 .gdignore，Godot 不导入、不打包；删了要重出图才能复现素材，所以本地保留，
+# 但它不是仓库内容——之前「未跟踪又没被忽略」，git status 长期挂着一排 ?? 噪音。
+vibe_images/
 
 # Temporary files
 *.tmp

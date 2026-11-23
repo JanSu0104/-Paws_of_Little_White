@@ -1,9 +1,34 @@
 {
-  "scene_id": "s6_01",
+  "id": "s6_01",
   "act": 6,
-  "title": "呼救的声音",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s6_02"
+  "cam": "cat",
+  "pose": "right",
+  "day": 6,
+  "time": "夜",
+  "bg": "street_truck",
+  "visual": "🚛",
+  "speaker": "小白",
+  "beats": [
+    "（一辆货车，车厢里垫着软布）",
+    "南方的货车。",
+    "明早出发去很远的地方。"
+  ],
+  "choices": [
+    {
+      "text": "跳上去",
+      "hint": "想离开这座城市",
+      "effects": {
+        "flags_add": ["leave_urge"]
+      },
+      "next": "s6_02"
+    },
+    {
+      "text": "留下来",
+      "hint": "信任 +5",
+      "effects": {
+        "vars": {"trust": 5}
+      },
+      "next": "s6_02"
+    }
+  ]
 }

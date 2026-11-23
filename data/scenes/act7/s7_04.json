@@ -1,9 +1,19 @@
 {
-  "scene_id": "s7_04",
+  "id": "s7_04",
   "act": 7,
-  "title": "信任",
-  "location": "居民区",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": null
+  "cam": "cat",
+  "pose": "back",
+  "day": 7,
+  "time": "清晨",
+  "bg": "window_below",
+  "visual": "🪟",
+  "speaker": "小白",
+  "beats": [
+    "叫完之后，喉咙里留着一点冷空气。",
+    "背后那扇缝没关严，风一吹就响。",
+    "它数着台阶往下走，数到第七级回头看了一眼。",
+    "玻璃上那小块雾，慢慢消掉了。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
 }

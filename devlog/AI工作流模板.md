@@ -241,9 +241,9 @@
 2. 核心脚本（单例模式）
    - GameManager
    - StateManager
-   - EventBus
    - DataLoader
-   - EndingJudge
+   - SettingsManager   # 有玩家设置才需要；本项目 v1.6 加
+   - EndingJudge       # 纯函数就写 static，不要做成单例
 3. 场景控制器
 4. UI 控制器
 5. 项目配置文件

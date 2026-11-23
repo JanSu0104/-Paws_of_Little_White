@@ -1,0 +1,18 @@
+{
+  "id": "s2_04",
+  "act": 2,
+  "cam": "monitor",
+  "day": 2,
+  "time": "夜",
+  "bg": "window_interior_night",
+  "visual": "📺",
+  "speaker": "",
+  "beats": [
+    "（夜视画面发绿，全是雪花点）",
+    "窗内，灯亮着。",
+    "他感冒了，在窗边咳嗽。",
+    "电视里在播天气预报。"
+  ],
+  "choices": [],
+  "next": "s3_01"
+}

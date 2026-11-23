@@ -1,9 +1,50 @@
 {
-  "scene_id": "s6_02",
+  "id": "s6_02",
   "act": 6,
-  "title": "带领猫群",
-  "location": "公园",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s6_03"
+  "cam": "cat",
+  "pose": "back",
+  "day": 6,
+  "time": "夜",
+  "bg": "granny_window",
+  "visual": "👵",
+  "speaker": "小白",
+  "beats": [
+    "（老奶奶的窗，亮着一盏小灯）",
+    "粥的气味从缝里出来，雨被挡在外面。"
+  ],
+  "variants": {
+    "trusted": {
+      "condition": "flags.trust_granny",
+      "beats": [
+        "她认得它。",
+        "一扇为你留的门。"
+      ]
+    },
+    "untrusted": {
+      "condition": "flags.!trust_granny",
+      "beats": [
+        "她的手伸出来一半，又收回去。",
+        "粮放在台阶上，人退到门后。"
+      ]
+    }
+  },
+  "choices": [
+    {
+      "text": "跳进去",
+      "hint": "她愿意带你回家",
+      "condition": "flags.trust_granny",
+      "effects": {
+        "flags_add": ["granny_adopted"]
+      },
+      "next": "s6_03"
+    },
+    {
+      "text": "吃完回到街头",
+      "hint": "街头跟你有了默契",
+      "effects": {
+        "flags_add": ["street_spirit"]
+      },
+      "next": "s6_03"
+    }
+  ]
 }

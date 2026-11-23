@@ -1,0 +1,64 @@
+《小白：流浪猫生存物语》/ 小白：流浪猫生存物语 (Xiaobai: Stray Cat Survival Story)
+Copyright (c) 2026 sujingyi
+
+本仓库混合两种授权，按下面三节的范围划分。判断某个文件属于哪一类，看它在这张表里的位置；
+拿不准就以「玩家看到的东西」为准——**代码走 MIT，创作内容走 CC BY-NC-SA 4.0**。
+
+---
+
+## 一、代码与开发工具 —— MIT License
+
+范围：`scripts/`、`scenes/`、`tools/`、`audio/default_bus_layout.tres`、`project.godot`、
+`export_presets.cfg`、仓库根目录的 `index.html`（v05 网页原型），以及上述目录内的全部
+`*.gd` / `*.tscn` / `*.py` / `*.sh`。
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## 二、素材与文字 —— CC BY-NC-SA 4.0
+
+范围：`assets/`（`assets/fonts/` 见第三节）、`data/`（剧本、场景数据、文案表、结局数据）、
+`docs/`、`devlog/`、`exports/` 下的说明文档、`publish/`、`README.md` 与 `AGENTS.md`。
+其中包含像素素材、剧情文本、设计文档与开发记录。
+
+本部分作品依 **知识共享 署名-非商业性使用-相同方式共享 4.0 国际许可协议**
+（Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International）授权：
+
+- **署名（BY）**：请注明作者 sujingyi 与作品《小白：流浪猫生存物语》，并说明所做的修改。
+- **非商业（NC）**：不得将本部分内容用于商业目的。
+- **相同方式共享（SA）**：改编自本部分内容的作品必须采用同一份协议发布。
+
+协议全文（法律效力的唯一出处）：<https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans>
+
+导出产物（`exports/vX.Y/` 下的可执行文件、`.pck`、`.wasm` 等）内嵌上述两类内容与 Godot 引擎，
+同样适用本节条款；这些二进制不进版本库，需要时按 `exports/README.md` 的流程重新导出。
+
+## 三、第三方组件 —— 各自许可证优先
+
+以下内容的版权与许可归其原作者，本仓库只是随附使用，**不受第一、二节条款约束**：
+
+| 组件 | 作者 | 许可 | 原件位置 |
+|------|------|------|----------|
+| Fusion Pixel Font 12px zh_hans（游戏内置像素字体） | TakWolf | SIL Open Font License 1.1 | `assets/fonts/licenses/FusionPixel-OFL.txt` |
+| Ark Pixel Font | TakWolf | SIL Open Font License 1.1 | `assets/fonts/licenses/ArkPixel-OFL.txt` |
+| Cubic 11 | Studio Kiora | 免费使用/修改/再分发（含商用） | `assets/fonts/licenses/Cubic11-OFL.txt` |
+| Galmuri 系列 | Lee Minseo | SIL Open Font License 1.1 | `assets/fonts/licenses/Galmuri-LICENSE.txt` |
+| Godot Engine | Juan Linietsky, Ariel Manzur 等 | MIT | <https://godotengine.org> |
+
+按 OFL 1.1 的要求，上述字体文件与其许可证原件必须一起分发，不要在打包或二次分发时删掉
+`assets/fonts/licenses/`。

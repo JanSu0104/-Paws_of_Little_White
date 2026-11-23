@@ -1,0 +1,17 @@
+{
+  "id": "s6_05",
+  "act": 6,
+  "cam": "monitor",
+  "day": 7,
+  "time": "清晨",
+  "bg": "alley_dawn",
+  "visual": "📦",
+  "speaker": "",
+  "beats": [
+    "（机位不动，巷子里没有人）",
+    "清晨。",
+    "纸箱空了。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
+}

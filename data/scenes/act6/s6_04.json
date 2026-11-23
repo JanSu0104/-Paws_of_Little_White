@@ -1,0 +1,63 @@
+{
+  "id": "s6_04",
+  "act": 6,
+  "cam": "cat",
+  "pose": "back",
+  "day": 6,
+  "time": "夜",
+  "bg": "window_below",
+  "visual": "🪟",
+  "speaker": "小白",
+  "beats": [
+    "（窗下，暖意从窗缝里飘出来）",
+    "风从背后绕过来。窗缝里那点光是另一回事。"
+  ],
+  "variants": {
+    "window_left_open": {
+      "condition": "flags.!ignored",
+      "beats": [
+        "缝是留着的，窗帘被风顶起一角。"
+      ]
+    },
+    "window_shut": {
+      "condition": "flags.ignored",
+      "beats": [
+        "窗帘拉得严实。那点黄跟他没有关系。"
+      ]
+    }
+  },
+  "choices": [
+    {
+      "text": "跳进窗里",
+      "hint": "她让你进了屋",
+      "condition": "flags.opened_window && vars.trust >= 60 && flags.!fear_human",
+      "effects": {
+        "flags_add": ["trust_human"]
+      },
+      "next": "s6_05"
+    },
+    {
+      "text": "在窗下叫一声就走",
+      "hint": "心软 +10（错过了这扇窗）",
+      "effects": {
+        "npc": {"heart": 10},
+        "flags_add": ["missed"]
+      },
+      "next": "s6_05"
+    },
+    {
+      "text": "走向公园",
+      "hint": "去找猫群",
+      "effects": {},
+      "next": "s6_05"
+    },
+    {
+      "text": "走向货车",
+      "hint": "想离开这座城市",
+      "effects": {
+        "flags_add": ["leave_urge"]
+      },
+      "next": "s6_05"
+    }
+  ]
+}

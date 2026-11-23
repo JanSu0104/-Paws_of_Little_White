@@ -1,9 +1,48 @@
 {
-  "scene_id": "s6_03",
+  "id": "s6_03",
   "act": 6,
-  "title": "最终的选择",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s7_01"
+  "cam": "human_pov",
+  "day": 6,
+  "time": "夜",
+  "bg": "window_interior_night",
+  "visual": "📺",
+  "speaker": "",
+  "beats": [
+    "（屋里只开了一盏灯）",
+    "明天有寒潮。",
+    "他看着窗外的它。",
+    "手搭在窗栓上。"
+  ],
+  "variants": {
+    "call_help": {
+      "condition": "npc.heart >= 70",
+      "beats": [
+        "他已经在打电话了。"
+      ],
+      "effects": {
+        "flags_add": ["called_help"]
+      }
+    },
+    "open_window": {
+      "condition": "npc.heart >= 55 && npc.heart < 70",
+      "beats": [
+        "窗开了一条缝。"
+      ],
+      "effects": {
+        "flags_add": ["opened_window"]
+      }
+    },
+    "closed": {
+      "condition": "npc.heart < 55",
+      "beats": [
+        "窗帘拉得严严实实。",
+        "寒潮警报在电视里响。"
+      ],
+      "effects": {
+        "flags_add": ["ignored"]
+      }
+    }
+  },
+  "choices": [],
+  "next": "s6_04"
 }

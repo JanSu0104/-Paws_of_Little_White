@@ -4,100 +4,108 @@
       "id": "adopted",
       "priority": 100,
       "title": "温暖的归宿",
-      "conditions": {
-        "flags_required": ["opened_window", "trust_human"]
-      },
+      "title_en": "A Warm Home",
+      "conditions": {"flags_required": ["opened_window", "trust_human"]},
+      "epilogue": "s7_01",
       "cat_text": "窗里很暖。它第一次在一个不用听风声的地方睡着。",
+      "cat_text_en": "Warm inside the window. For the first time it sleeps somewhere it does not have to listen for the wind.",
       "echo_text": "窗帘永远留着一角。碗买了，名字起了。城市很大，但这扇窗认得它。",
-      "cg": "res://assets/cg/ending_adopted.png"
+      "echo_text_en": "The curtain is forever left open a hand's width. The bowl is bought, a name has been chosen. The city is huge, but this window knows it."
     },
     {
       "id": "granny_home",
       "priority": 90,
       "title": "奶奶的窗",
-      "conditions": {
-        "flags_required": ["granny_adopted"]
-      },
+      "title_en": "Grandma's Window",
+      "conditions": {"flags_required": ["granny_adopted"]},
+      "epilogue": "s7_02",
       "cat_text": "老奶奶的手还是抖，但掌心很稳。它有了名字，叫「小白」——她起的，和你想的一样。",
+      "cat_text_en": "The old woman's hands still shake, but her palm is steady. It has a name now - Xiaobai. She chose it, the same as you would have.",
       "echo_text": "你后来在公园见过它一次，胖了。你忽然明白，善意不止你一种形状。",
-      "cg": "res://assets/cg/ending_granny.png"
+      "echo_text_en": "You see it once in the park later, thicker. You understand suddenly that kindness does not come in only one shape."
     },
     {
       "id": "rescue",
       "priority": 80,
       "title": "救助站的春天",
-      "conditions": {
-        "flags_required": ["called_help"]
-      },
+      "title_en": "Rescue Spring",
+      "conditions": {"flags_required": ["called_help"]},
+      "epilogue": "s7_03",
       "cat_text": "笼子不冷，有人按时放粮。它不知道要去哪，但第一次不用自己找下一顿。",
+      "cat_text_en": "The cage is not cold; someone brings food on time. It does not know where it is going, but for once it is not hunting its next meal.",
       "echo_text": "你打了那个电话，然后在楼下等到车来。你没能给它一个家，但你给了它一个机会。",
-      "cg": "res://assets/cg/ending_rescue.png"
+      "echo_text_en": "You made the call and waited downstairs until the car came. You did not give it a home. You gave it a chance."
     },
     {
       "id": "missed_window",
       "priority": 70,
       "title": "错过的窗",
-      "conditions": {
-        "flags_required": ["opened_window", "missed"]
-      },
+      "title_en": "The Missed Window",
+      "conditions": {"flags_required": ["opened_window", "missed"]},
+      "epilogue": "s7_04",
       "cat_text": "窗里的暖意闻到了。它在窗下叫了一声，还是走了——不是不想要，是还不敢。",
+      "cat_text_en": "It smelled the warmth through the glass. It called once under the window, then went - not for want of wishing, but of nerve.",
       "echo_text": "窗开了一夜。清晨你关上它，告诉自己：也许明天。你们都在等对方先勇敢。",
-      "cg": "res://assets/cg/ending_missed.png"
+      "echo_text_en": "The window stayed open all night. You shut it at dawn, telling yourself: maybe tomorrow. Both of you waited for the other to be brave first."
     },
     {
       "id": "street_bond",
       "priority": 60,
       "title": "街头的默契",
-      "conditions": {
-        "flags_required": ["fed", "street_spirit"],
-        "flags_forbidden": ["opened_window"]
-      },
+      "title_en": "Street Bond",
+      "conditions": {"flags_required": ["fed", "street_spirit"], "flags_forbidden": ["opened_window"]},
+      "epilogue": "s7_05",
       "cat_text": "它没有家，但每晚八点，巷口有一小把粮。它从不让人摸，但会等人走远再吃。",
+      "cat_text_en": "No home - but at eight each evening, a handful of food in the alley mouth. It never lets anyone touch it, yet waits until the footsteps fade before eating.",
       "echo_text": "你们谁也没靠近谁。下雨天你会多放一把，它会在你窗下的空调外机上睡。这算什么呢？算两个自由的灵魂，打了个照面。",
-      "cg": "res://assets/cg/ending_street.png"
+      "echo_text_en": "Neither of you ever closed the distance. In rain you leave an extra handful; it sleeps on the air-conditioning unit under your window. What do you call that? Two free souls, trading a glance."
     },
     {
       "id": "cat_leader_end",
       "priority": 50,
       "title": "猫群领袖",
-      "conditions": {
-        "flags_required": ["cat_leader"],
-        "vars": {"wild": ">=60"}
-      },
+      "title_en": "Cat Leader",
+      "conditions": {"flags_required": ["cat_leader"], "vars": {"wild": ">=60"}},
+      "epilogue": "s7_06",
       "cat_text": "老猫王退位那天，所有猫都看向它。它带着猫群找到最暖的车库、最准时的投喂点。",
+      "cat_text_en": "The day the old tom stepped down, every cat watched it. It leads the colony to the warmest garage, the most punctual feeding spot.",
       "echo_text": "你再没见过它单独出现。它身后总跟着两三只猫。你放下粮，退后三步——这是你们之间，最体面的距离。",
-      "cg": "res://assets/cg/ending_cat_leader.png"
+      "echo_text_en": "You never see it alone again; two or three cats always trail it. You set the food down and step back three paces - the most decent distance between you."
     },
     {
       "id": "traveler",
       "priority": 40,
       "title": "远行的旅人",
-      "conditions": {
-        "flags_required": ["leave_urge"]
-      },
+      "title_en": "The Traveler",
+      "conditions": {"flags_required": ["leave_urge"]},
+      "epilogue": "s7_07",
       "cat_text": "货车一路向南。它趴在软布上，城市在窗外变小。远方有什么它不知道，但它不再是被丢下的那只了。",
+      "cat_text_en": "The truck heads south. It lies on soft cloth, the city shrinking past the window. It does not know what is out there, but it is no longer the one left behind.",
       "echo_text": "你追到巷口时，只看到尾灯。你忽然笑了——原来不是所有的离开，都是遗弃。",
-      "cg": "res://assets/cg/ending_traveler.png"
+      "echo_text_en": "You reach the alley mouth in time to see only tail lights. You laugh without meaning to - so not every leaving is an abandoning."
     },
     {
       "id": "survivor",
       "priority": 0,
       "title": "活下来的小白",
+      "title_en": "Survivor",
       "conditions": {},
+      "epilogue": "s7_08",
       "cat_text": "没有窗，没有群，没有远方。但它活过了七天。对一只被遗弃的猫来说，活着本身就是了不起的成就。",
+      "cat_text_en": "No window, no colony, no distance. But it lived through seven days. For an abandoned cat, staying alive is achievement enough.",
       "echo_text": "你偶尔还会看向巷口。纸箱空了。你不知道它去了哪，但你希望它活着。",
-      "cg": "res://assets/cg/ending_survivor.png"
+      "echo_text_en": "You still glance at the alley mouth now and then. The box is empty. You do not know where it went; you hope it is alive."
     },
     {
       "id": "death",
       "priority": -1,
       "title": "无人知晓的角落",
-      "conditions": {
-        "vars": {"health": "==0"}
-      },
+      "title_en": "An Unknown Corner",
+      "conditions": {"vars": {"health": "==0"}},
       "cat_text": "城市很大，大到容不下一只小小的猫。",
+      "cat_text_en": "The city is so large it has no room for one small cat.",
       "echo_text": "那扇窗后来再没开过。你始终不知道，它曾经离你的手那么近。",
-      "cg": "res://assets/cg/ending_death.png"
+      "echo_text_en": "That window never opened again. You never knew how close it once came to your hand."
     }
   ]
 }

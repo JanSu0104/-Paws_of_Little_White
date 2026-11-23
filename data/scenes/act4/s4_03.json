@@ -1,9 +1,36 @@
 {
-  "scene_id": "s4_03",
+  "id": "s4_03",
   "act": 4,
-  "title": "信任的门槛",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s5_01"
+  "cam": "cat",
+  "pose": "three_quarter",
+  "day": 4,
+  "time": "白天",
+  "bg": "park_bench",
+  "visual": "👵",
+  "speaker": "小白",
+  "beats": [
+    "（公园长椅，老奶奶的手在抖）",
+    "掌心的猫粮。",
+    "她的手在抖，眼神温柔。"
+  ],
+  "choices": [
+    {
+      "text": "走过去吃",
+      "hint": "信任 +20（老奶奶记住你了）",
+      "effects": {
+        "vars": {"trust": 20},
+        "flags_add": ["trust_granny"]
+      },
+      "next": "s4_04"
+    },
+    {
+      "text": "跑开",
+      "hint": "心软 -10（它记住了害怕）",
+      "effects": {
+        "npc": {"heart": -10},
+        "flags_add": ["fear_human"]
+      },
+      "next": "s4_04"
+    }
+  ]
 }

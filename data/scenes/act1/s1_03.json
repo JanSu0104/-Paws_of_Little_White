@@ -2,6 +2,7 @@
   "id": "s1_03",
   "act": 1,
   "cam": "cat",
+  "pose": "three_quarter",
   "day": 1,
   "time": "夜",
   "bg": "alley_night",
@@ -15,7 +16,7 @@
   "choices": [
     {
       "text": "翻找",
-      "hint": "体力−10，获得食物",
+      "hint": "体力-10，获得食物",
       "effects": {
         "vars": {"stamina": -10}
       },
@@ -23,7 +24,7 @@
     },
     {
       "text": "忍着",
-      "hint": "体力−20",
+      "hint": "体力-20",
       "effects": {
         "vars": {"stamina": -20}
       },

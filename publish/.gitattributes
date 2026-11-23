@@ -1,0 +1,8 @@
+# Godot 4.4 Web 导出的两个大文件必须走 Git LFS：
+# index.wasm 约 43 MB（引擎本体），index.pck 约 2 MB（场景数据 + 脚本 + 像素字体）。
+# 其余 dist 文件都是 KB 级，普通 blob 更省事，也方便在页面上直接看 diff。
+*.wasm filter=lfs diff=lfs merge=lfs -text
+*.pck  filter=lfs diff=lfs merge=lfs -text
+
+# 图片按二进制处理，避免任何换行符/空白规范化改动字节
+*.png binary

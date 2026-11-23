@@ -1,0 +1,34 @@
+{
+  "id": "s4_05",
+  "act": 4,
+  "cam": "cat",
+  "pose": "left",
+  "day": 5,
+  "time": "夜",
+  "bg": "alley_glass",
+  "visual": "🩸",
+  "speaker": "小白",
+  "beats": [
+    "（后巷，碎玻璃）",
+    "肉垫被划伤了。",
+    "很疼。"
+  ],
+  "choices": [
+    {
+      "text": "舔舐休养",
+      "hint": "健康 +15",
+      "effects": {
+        "vars": {"health": 15}
+      },
+      "next": "s5_01"
+    },
+    {
+      "text": "忍着继续",
+      "hint": "野性 +5，健康 -5",
+      "effects": {
+        "vars": {"wild": 5, "health": -5}
+      },
+      "next": "s5_01"
+    }
+  ]
+}

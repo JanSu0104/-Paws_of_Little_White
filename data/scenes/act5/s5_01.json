@@ -1,9 +1,33 @@
 {
-  "scene_id": "s5_01",
+  "id": "s5_01",
   "act": 5,
-  "title": "寒冬来临",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s5_02"
+  "cam": "cat",
+  "pose": "three_quarter",
+  "day": 5,
+  "time": "白天",
+  "bg": "park_cats",
+  "visual": "🐱",
+  "speaker": "小白",
+  "beats": [
+    "（公园，一群猫）",
+    "老猫王打量着它。",
+    "七八只猫散在长椅底下，谁也不让谁的位置。",
+    "它身上还带着巷子的味道。"
+  ],
+  "choices": [
+    {
+      "text": "低头示弱",
+      "hint": "不打架，也长不了威风",
+      "effects": {},
+      "next": "s5_02"
+    },
+    {
+      "text": "炸毛对峙",
+      "hint": "野性 +10",
+      "effects": {
+        "vars": {"wild": 10}
+      },
+      "next": "s5_02"
+    }
+  ]
 }

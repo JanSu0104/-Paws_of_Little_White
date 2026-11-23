@@ -1,9 +1,36 @@
 {
-  "scene_id": "s5_02",
+  "id": "s5_02",
   "act": 5,
-  "title": "寻找庇护所",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s5_03"
+  "cam": "cat",
+  "pose": "front",
+  "day": 5,
+  "time": "白天",
+  "bg": "park_cats",
+  "visual": "🐱",
+  "speaker": "小白",
+  "beats": [
+    "（猫群的接纳仪式）",
+    "老猫王走过来，闻它的耳朵，又走开。",
+    "谁也没出声。风把草屑吹过爪子。",
+    "一起晒太阳。"
+  ],
+  "choices": [
+    {
+      "text": "融入",
+      "hint": "野性 +10（猫群开始听你的）",
+      "effects": {
+        "vars": {"wild": 10},
+        "flags_add": ["cat_leader"]
+      },
+      "next": "s5_03"
+    },
+    {
+      "text": "保持距离，睡在窗下的空调外机上",
+      "hint": "心软 +10",
+      "effects": {
+        "npc": {"heart": 10}
+      },
+      "next": "s5_03"
+    }
+  ]
 }

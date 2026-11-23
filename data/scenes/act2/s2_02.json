@@ -1,9 +1,32 @@
 {
-  "scene_id": "s2_02",
+  "id": "s2_02",
   "act": 2,
-  "title": "公园的流浪猫们",
-  "location": "公园",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s2_03"
+  "cam": "human_pov",
+  "day": 2,
+  "time": "雨中",
+  "bg": "building_doorway",
+  "visual": "☂️",
+  "speaker": "",
+  "beats": [
+    "（玻璃上全是雨）",
+    "他站在楼道口，手里拿着一把伞。"
+  ],
+  "variants": {
+    "heart_high": {
+      "condition": "npc.heart >= 25",
+      "beats": [
+        "他把伞放下，又拿起来。",
+        "最后，他把伞留在了巷口。"
+      ]
+    },
+    "heart_low": {
+      "condition": "npc.heart < 25",
+      "beats": [
+        "他犹豫了一会儿。",
+        "然后转身回去了。"
+      ]
+    }
+  },
+  "choices": [],
+  "next": "s2_03"
 }

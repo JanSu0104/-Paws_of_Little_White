@@ -1,9 +1,33 @@
 {
-  "scene_id": "s4_02",
+  "id": "s4_02",
   "act": 4,
-  "title": "害怕人类的瞬间",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s4_03"
+  "cam": "human_pov",
+  "day": 4,
+  "time": "白天",
+  "bg": "street_corner",
+  "visual": "🐕",
+  "speaker": "",
+  "beats": [
+    "（从楼上的窗看出去，街角围了人）",
+    "一条没拴绳的大狗，把那只白猫逼到花坛边上。",
+    "他放下了杯子。"
+  ],
+  "variants": {
+    "heart_high": {
+      "condition": "npc.heart >= 40",
+      "beats": [
+        "一个陌生人冲过来，喝退了恶犬。",
+        "他站在窗后，手还举着手机。"
+      ]
+    },
+    "heart_low": {
+      "condition": "npc.heart < 40",
+      "beats": [
+        "窗里的灯亮了一下。",
+        "没有人下来。"
+      ]
+    }
+  },
+  "choices": [],
+  "next": "s4_03"
 }

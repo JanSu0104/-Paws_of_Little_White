@@ -1,9 +1,13 @@
 # Godot 4 项目结构与技术实现
 
-> 版本：v1.0
+> 版本：v1.0（技术选型阶段的**设计稿**）
 > 引擎：Godot 4.x
 > 脚本：GDScript
 > 数据：JSON
+
+> **这份文档写于 v04 技术选型阶段，是「打算怎么做」，不是「现在长什么样」。**
+> 当前实现以 [AGENTS.md](../AGENTS.md) 为准；本文与实现的差异集中在文末
+> [「实现差异」](#九实现差异v161-校订)，改代码时请同步那张表，不要让两边各说各话。
 
 ---
 
@@ -12,8 +16,8 @@
 ```
 小白流浪猫生存物语/
 ├── project.godot                    # Godot 项目配置
-├── default_env.tres                 # 默认环境资源
-├── icon.svg                         # 项目图标
+├── default_env.tres                 # 默认环境资源（4.x 已不需要，实际项目里没有）
+├── assets/icons/icon_128.png        # 项目图标（v1.6 起用小白，由 tools/make_icon.gd 生成）
 │
 ├── scenes/                          # 场景文件（.tscn）
 │   ├── Main.tscn                    # 主场景（游戏入口）
@@ -33,7 +37,7 @@
 │   │   ├── StateManager.gd          # 状态管理器（存档/读档）
 │   │   ├── ScenePlayer.gd           # 场景播放器
 │   │   ├── EndingJudge.gd           # 结局判定器
-│   │   └── EventBus.gd              # 事件总线（信号管理）
+│   │   └── EventBus.gd              # 事件总线（信号管理）— 设计稿，v1.3 已删除，见「实现差异」对照表
 │   │
 │   ├── data/                        # 数据加载
 │   │   ├── DataLoader.gd            # JSON 数据加载器
@@ -128,7 +132,8 @@
 │   │   └── ending_survivor.png
 │   │
 │   └── fonts/                       # 字体
-│       └── pixel_font.ttf           # 像素字体（如 Fusion Pixel）
+│       ├── fusion_pixel_12px_zh_hans.woff2  # v1.8 已接入：缝合像素字体 12px 简体中文版（SIL OFL 1.1）
+│       └── licenses/                # Fusion Pixel / Ark Pixel / Cubic 11 / Galmuri 四份授权
 │
 ├── audio/                           # 音频资源
 │   ├── bgm/                         # 背景音乐
@@ -219,10 +224,6 @@ var state: Dictionary = {
 		"heart": 0
 	},
 	"flags": [],
-	"counts": {
-		"pack_bond": 0,
-		"exploration": 0
-	},
 	"history": [],
 	"ending_gallery": []
 }
@@ -249,8 +250,6 @@ func reset_state():
 	
 	state.npc.heart = 0
 	state.flags.clear()
-	state.counts.pack_bond = 0
-	state.counts.exploration = 0
 	state.history.clear()
 
 func load_all_data():
@@ -306,6 +305,10 @@ func get_scene_data(scene_id: String) -> Dictionary:
 		return scenes_data[scene_id]
 	return {}
 
+# ↓ 设计稿写法。实现里没有场景级 unlock 字段，门槛挂在「选择」上：
+#   choices[i].condition = "flags.opened_window && vars.trust >= 60"
+#   由 SceneController._check_variant_condition() 求值，不成立就整条不显示。
+#   场景级可见性走 variants[name].condition（额外节拍），语义不同。
 func check_scene_unlock(scene_data: Dictionary) -> bool:
 	if not scene_data.has("unlock"):
 		return true
@@ -369,8 +372,10 @@ func record_history(scene_id: String, choice: String, effects: Dictionary):
 	state.meta.timestamp += 1
 
 func determine_ending() -> String:
-	var judge = EndingJudge.new()
-	return judge.judge(state, endings_data)
+	# 实现里 EndingJudge 全是 static，不需要 new()：
+	#   EndingJudge.judge(GameManager.state, DataLoader.load_endings())
+	# 且判定顺序是先 is_dead()（health<=0 或 stamina<=0 短路）再按 priority 取第一个满足者。
+	return EndingJudge.judge(state, endings_data)
 ```
 
 ---
@@ -714,8 +719,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "flags_required": ["opened_window", "trust_human"]
       },
       "cat_text": "窗里很暖。它第一次在一个不用听风声的地方睡着。",
-      "echo_text": "窗帘永远留着一角。碗买了，名字起了。城市很大，但这扇窗认得它。",
-      "cg": "res://assets/cg/ending_adopted.png"
+      "echo_text": "窗帘永远留着一角。碗买了，名字起了。城市很大，但这扇窗认得它。"
     },
     {
       "id": "granny_home",
@@ -725,8 +729,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "flags_required": ["granny_adopted"]
       },
       "cat_text": "老奶奶的手还是抖，但掌心很稳。它有了名字，叫「小白」——她起的，和你想的一样。",
-      "echo_text": "你后来在公园见过它一次，胖了。你忽然明白，善意不止你一种形状。",
-      "cg": "res://assets/cg/ending_granny.png"
+      "echo_text": "你后来在公园见过它一次，胖了。你忽然明白，善意不止你一种形状。"
     },
     {
       "id": "rescue",
@@ -736,8 +739,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "flags_required": ["called_help"]
       },
       "cat_text": "笼子不冷，有人按时放粮。它不知道要去哪，但第一次不用自己找下一顿。",
-      "echo_text": "你打了那个电话，然后在楼下等到车来。你没能给它一个家，但你给了它一个机会。",
-      "cg": "res://assets/cg/ending_rescue.png"
+      "echo_text": "你打了那个电话，然后在楼下等到车来。你没能给它一个家，但你给了它一个机会。"
     },
     {
       "id": "missed_window",
@@ -747,8 +749,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "flags_required": ["opened_window", "missed"]
       },
       "cat_text": "窗里的暖意闻到了。它在窗下叫了一声，还是走了——不是不想要，是还不敢。",
-      "echo_text": "窗开了一夜。清晨你关上它，告诉自己：也许明天。你们都在等对方先勇敢。",
-      "cg": "res://assets/cg/ending_missed.png"
+      "echo_text": "窗开了一夜。清晨你关上它，告诉自己：也许明天。你们都在等对方先勇敢。"
     },
     {
       "id": "street_bond",
@@ -759,8 +760,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "flags_forbidden": ["opened_window"]
       },
       "cat_text": "它没有家，但每晚八点，巷口有一小把粮。它从不让人摸，但会等人走远再吃。",
-      "echo_text": "你们谁也没靠近谁。下雨天你会多放一把，它会在你窗下的空调外机上睡。这算什么呢？算两个自由的灵魂，打了个照面。",
-      "cg": "res://assets/cg/ending_street.png"
+      "echo_text": "你们谁也没靠近谁。下雨天你会多放一把，它会在你窗下的空调外机上睡。这算什么呢？算两个自由的灵魂，打了个照面。"
     },
     {
       "id": "cat_leader_end",
@@ -771,8 +771,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "vars": {"wild": ">=60"}
       },
       "cat_text": "老猫王退位那天，所有猫都看向它。它带着猫群找到最暖的车库、最准时的投喂点。",
-      "echo_text": "你再没见过它单独出现。它身后总跟着两三只猫。你放下粮，退后三步——这是你们之间，最体面的距离。",
-      "cg": "res://assets/cg/ending_cat_leader.png"
+      "echo_text": "你再没见过它单独出现。它身后总跟着两三只猫。你放下粮，退后三步——这是你们之间，最体面的距离。"
     },
     {
       "id": "traveler",
@@ -782,8 +781,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "flags_required": ["leave_urge"]
       },
       "cat_text": "货车一路向南。它趴在软布上，城市在窗外变小。远方有什么它不知道，但它不再是被丢下的那只了。",
-      "echo_text": "你追到巷口时，只看到尾灯。你忽然笑了——原来不是所有的离开，都是遗弃。",
-      "cg": "res://assets/cg/ending_traveler.png"
+      "echo_text": "你追到巷口时，只看到尾灯。你忽然笑了——原来不是所有的离开，都是遗弃。"
     },
     {
       "id": "survivor",
@@ -791,8 +789,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
       "title": "活下来的小白",
       "conditions": {},
       "cat_text": "没有窗，没有群，没有远方。但它活过了七天。对一只被遗弃的猫来说，活着本身就是了不起的成就。",
-      "echo_text": "你偶尔还会看向巷口。纸箱空了。你不知道它去了哪，但你希望它活着。",
-      "cg": "res://assets/cg/ending_survivor.png"
+      "echo_text": "你偶尔还会看向巷口。纸箱空了。你不知道它去了哪，但你希望它活着。"
     },
     {
       "id": "death",
@@ -802,8 +799,7 @@ func evaluate_condition(value: int, condition: String) -> bool:
         "vars": {"health": "==0"}
       },
       "cat_text": "城市很大，大到容不下一只小小的猫。",
-      "echo_text": "那扇窗后来再没开过。你始终不知道，它曾经离你的手那么近。",
-      "cg": "res://assets/cg/ending_death.png"
+      "echo_text": "那扇窗后来再没开过。你始终不知道，它曾经离你的手那么近。"
     }
   ]
 }
@@ -825,16 +821,38 @@ StateManager="*res://scripts/core/StateManager.gd"
 EventBus="*res://scripts/core/EventBus.gd"
 ```
 
+> **实际配置只有 4 个，且没有 `EventBus`**（v1.3 删除，它只转发信号没有状态）：
+> `GameManager` / `StateManager` / `DataLoader` / `SettingsManager`。
+
 ### 4.2 显示设置
 
 ```ini
 [display]
 
-window/size/viewport_width=320
-window/size/viewport_height=180
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+window/size/viewport_width=640
+window/size/viewport_height=360
+window/size/window_width_override=1920
+window/size/window_height_override=1080
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+window/stretch/scale_mode="fractional"
 ```
+
+> 这四条是像素清晰度的**充要组合**，缺一条就会糊或静默失效：
+> `viewport` 让 UI 走基准像素坐标；`keep` 绝不拉伸，多出来的空间留成黑边；
+> `window_width_override` 必须是基准的整数倍（它只是**启动**窗口）。
+> 另外 `rendering/textures/canvas_textures/default_texture_filter=0`（Nearest）见 4.3。
+> 历史版本曾用 `canvas_items` + `expand`，已在 v1.4 废弃、v1.5 把基准从 320×180 提到 640×360。
+>
+> **v1.6.1 补的第二半 → v1.7 改写**：`keep` 的黑边默认画在**客户区里面**，玩家拖窗口就会看到
+> 一圈黑边。v1.6.1 的对策是把窗口锁死在基准整数倍上（`snap_window_size()`），结果玩家只能用四个
+> 尺寸、1× 小到看不清、6× 越界被系统压坏——所以 v1.7 反过来：**画面跟着窗口走**。
+> `scale_step` 默认 `fit`：分数倍贴任意尺寸，代码只在「窗口比工作区大」时按比例夹
+> （`clamp_keep_ratio()`）；整数倍吸附降成可选 `int` 档。两条轮询都还在（`Window.size_changed`
+> 对程序化改尺寸不发，实测见 `tools/scale_probe.gd`）：屏幕变化 → `on_display_changed()`，
+> 窗口稳定 `WINDOW_SNAP_FRAMES = 4` 帧 → `settle_window_size()`。
+> 只改 `project.godot` 的 `scale_mode` 看不出差别：运行时 `_apply_display()` 按档位重写
+> `content_scale_stretch`，验证必须跑 `tools/window_probe.tscn`（读 `get_screen_transform()`）。
 
 ### 4.3 渲染设置
 
@@ -862,3 +880,36 @@ textures/canvas_textures/default_texture_filter=0  # NEAREST
 ---
 
 **文档结束**
+
+---
+
+## 九、实现差异（v1.8 校订）
+
+本文档 v1.0 草稿与 v1.8 实际代码的对照。只列**会影响接手者判断**的项，逐条已在代码里验证过。
+
+| 设计稿 | 实际实现 | 出处 |
+|--------|----------|------|
+| `scenes/Main.tscn` / `StartScreen.tscn` | `scenes/main_menu.tscn` + `scenes/act1/template_scene.tscn` 生成的 34 个场景 | `tools/gen_scenes.py` |
+| 场景级 `unlock: {flags, vars, 心软}` | 选择级 `choices[i].condition` 与 `variants[name].condition`（额外节拍）共用同一个求值器 `_check_variant_condition()` | `scripts/scenes/SceneController.gd:196` |
+| `EventBus` autoload | 已删除（v1.3）；跨系统通知走 `GameManager` 的信号与 `settings_changed` | `project.godot` |
+| `DataLoader` 是 autoload 之一 | 是 autoload，但脚本里**不能**写同名 `class_name` | `scripts/data/DataLoader.gd` |
+| `determine_ending()` 实例方法 | `EndingJudge.judge()` / `is_dead()` 全 static | `scripts/core/EndingJudge.gd` |
+| 逻辑分辨率 320×180 | **1280×720**（v1.5 定 640×360，v2.0 翻倍）+ Nearest + `aspect=keep` 绝不拉伸；v1.6.1 曾把窗口锁死整数倍，**v1.7 改成画面跟窗口走**（默认 `fit` 分数倍贴任意尺寸，整数倍吸附为可选档） | `project.godot`、`GameManager.BASE_VIEWPORT`、`SettingsManager.window_target_for()` |
+| 无设置系统 | `SettingsManager`（autoload）+ `scenes/settings.tscn`，9 类设置存 `user://settings.json` | `scripts/core/SettingsManager.gd` |
+| 无游玩内菜单 | `scenes/pause_menu.tscn` 6 个按钮；设置与存读档是覆盖层，不是换场景 | `GameManager.open_overlay()` |
+| 图标 `icon.svg` | `assets/icons/icon_128.png`（小白，`tools/make_icon.gd` 生成） | `project.godot` `application/config/icon` |
+| 音频：设计稿只有 `health_zero` 等信号 | 三条总线 Master/BGM/SFX（`audio/default_bus_layout.tres`），尚无音频素材 | `tools/make_bus_layout.gd` |
+| 验证靠手点 | 五层门禁 harness（`ui_check` / `font_coverage` / `playtest` / `window_probe` / `render_shot`）+ `reachability.py` 穷举 + 上传前 `make_publish.py --check`；**上线网页版还要在真浏览器里另量一层**（headless 走不进窗口分支）。各层命令、项数与预期输出以 [制作流程与审查规范](../devlog/制作流程与审查规范.md) §三 为唯一出处，本文件不复述数字 | `tools/` |
+| 只写了「启动时算一次窗口尺寸」 | 两条轮询：屏幕尺寸变化 → `on_display_changed()`（v1.6）；**窗口自身**尺寸稳定 4 帧后 → `settle_window_size()`（v1.6.1 引入，v1.7 改成只在 `int` / 钉死档或窗口越界时才动它）。`Window.size_changed` 对程序化改尺寸不发，所以只能轮询 | `scripts/core/GameManager.gd` |
+| 未提导出打包 | `export_filter="all_resources"` 会连 `exports/` 里历次的 `icon.icns` 一起打进 pck，四个预设（含 `Web`）的 `exclude_filter` 必须同时排除 `tools/`、`exports/`、`publish/` 与 `docs/`；`.gd` 挡不住，仍会进包 | `export_presets.cfg`、`ui_check._test_export_presets()` |
+| 只提桌面三平台 | **第四平台 `Web`**（v1.8）：9 个同前缀同目录的 `index.*`，`thread_support=false` 所以不需要 COOP/COEP；四平台 pck 逐字节相同 | `export_presets.cfg` 预设 3、`exports/v1.8/web/` |
+| 假设平台无关的窗口控制 | Web 与 headless 都**没有**归我们管的窗口：`Window.set_size()` 在 Web 上只缩小引擎自己的 viewport，`screen_get_size()` 给物理显示器而 `screen_get_usable_rect(0).size` 才是 canvas。判据 `window_is_ours()` / `manages_window()` 守住四处调用点，四条 `content_scale_*` 在 Web 上照旧执行 | `scripts/core/GameManager.gd:244` |
+| 未提字体 | `[gui] theme/custom_font` 内置 Fusion Pixel 12px zh_hans（浏览器不给 Godot 任何系统字体，缺字形不报错只画方框）；`tools/font_coverage.gd` 逐码点门禁，场景 `visual` 的 emoji 按字段来源豁免 | `project.godot`、`assets/fonts/` |
+| 未提「导出物会被导入器当成资源」 | Web 导出写进 `exports/` 的三个 PNG 被 Godot 导入后，**索引条目**进每个 pck（`exclude_filter` 挡不住）；`exports/.gdignore` 才是闸门。根目录 `publish/` 带同样三个 PNG，闸门是 `publish/.gdignore` + `exclude_filter` 里的 `publish/*` | `exports/.gdignore`、`publish/.gdignore`、`ui_check._test_export_presets()` |
+| 以为「没人引用的文件就不进包」 | 恰恰相反：`export_filter="all_resources"` 打的是**导入器认识的**资源，不看引用。`docs/` 那张 1,026,369 字节的海报与 `preview_6x.png` 都被转成 ctex 打进四平台每个包。2026-11-19 A/B 实测排除前后 **2,014,368 → 1,206,736 字节（−40.1%）**。判据：非素材目录四个（`exports/`、`publish/`、`docs/`、`assets/sprites/*/preview/`）都要 `.gdignore` | `docs/.gdignore`、`assets/sprites/xiaobai/preview/.gdignore`、`tools/sprite_process.gd` |
+| 未提「网页版要传到哪、传什么」 | 魔搭创空间（`static` SDK）永远 serve 仓库根那个叫 `index.html` 的文件，所以「默认玩最新版」= 用 Godot 入口页**覆盖它的内容**（26,067 → 5,421 字节）、v05 改名 `v05_demo.html` 留档；上传内容收在**仓库根目录 `publish/`**（被 git 跟踪，只挡 wasm/pck 两个大二进制），由 `tools/make_publish.py` 从 `exports/vX.Y/web/` 生成、`--check` 做上传前逐字节门禁。2026-11-19 曾因为它藏在被忽略的 `exports/…/studio/` 里而线上一直 serve 旧版 | `publish/`、`tools/make_publish.py`、`exports/v1.8/modelscope/上传说明.md` |
+
+### 已删除的脚本
+
+`scripts/ui/DialogueUI.gd`、`scripts/ui/ChoiceUI.gd`（v07 草稿里的拆分方案）从未被任何场景引用，
+对白与选项实际都由 `scripts/scenes/SceneController.gd` 驱动，v1.6 一并删除。

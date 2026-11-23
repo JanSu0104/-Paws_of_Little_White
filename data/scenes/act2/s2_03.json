@@ -1,9 +1,36 @@
 {
-  "scene_id": "s2_03",
+  "id": "s2_03",
   "act": 2,
-  "title": "第一次觅食",
-  "location": "公园",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s3_01"
+  "cam": "cat",
+  "pose": "right",
+  "day": 2,
+  "time": "雨中",
+  "bg": "alley_umbrella",
+  "visual": "☂️",
+  "speaker": "小白",
+  "beats": [
+    "（巷口，一把撑开的旧伞）",
+    "有一把伞。",
+    "伞下有干的地方。"
+  ],
+  "choices": [
+    {
+      "text": "躲到伞下",
+      "hint": "健康 +5，心软 +5",
+      "effects": {
+        "vars": {"health": 5},
+        "npc": {"heart": 5}
+      },
+      "next": "s2_04"
+    },
+    {
+      "text": "不敢靠近陌生气味",
+      "hint": "体力 -10，野性 +5，心软 -5",
+      "effects": {
+        "vars": {"stamina": -10, "wild": 5},
+        "npc": {"heart": -5}
+      },
+      "next": "s2_04"
+    }
+  ]
 }

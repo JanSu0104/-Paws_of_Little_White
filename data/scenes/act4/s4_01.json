@@ -1,9 +1,42 @@
 {
-  "scene_id": "s4_01",
+  "id": "s4_01",
   "act": 4,
-  "title": "老奶奶的毛线球",
-  "location": "老奶奶家",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s4_02"
+  "cam": "cat",
+  "pose": "back",
+  "day": 4,
+  "time": "白天",
+  "bg": "street_corner",
+  "visual": "🐕",
+  "speaker": "小白",
+  "beats": [
+    "（街角，一只没拴绳的大狗）",
+    "恶犬拦路。",
+    "它盯着它。"
+  ],
+  "choices": [
+    {
+      "text": "拼命逃跑",
+      "hint": "体力 -15，野性 +5",
+      "effects": {
+        "vars": {"stamina": -15, "wild": 5}
+      },
+      "next": "s4_02"
+    },
+    {
+      "text": "躲进车底",
+      "hint": "健康 -5",
+      "effects": {
+        "vars": {"health": -5}
+      },
+      "next": "s4_02"
+    },
+    {
+      "text": "退到窗下叫了一声",
+      "hint": "心软 +12（窗里的人听见了）",
+      "effects": {
+        "npc": {"heart": 12}
+      },
+      "next": "s4_02"
+    }
+  ]
 }

@@ -1,9 +1,19 @@
 {
-  "scene_id": "s7_08",
+  "id": "s7_08",
   "act": 7,
-  "title": "回忆",
-  "location": "未知",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": null
+  "cam": "cat",
+  "pose": "front",
+  "day": 7,
+  "time": "白天",
+  "bg": "alley_empty",
+  "visual": "📦",
+  "speaker": "小白",
+  "beats": [
+    "便利店的灯还亮着，它睡在后门，纸箱旁边——不是里面。",
+    "肚子还空着，但它认得哪条巷子能绕开狗。",
+    "最后一口罐头汤舔得很干净，声音很响。",
+    "天亮的时候，它开始想第八天吃什么。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
 }

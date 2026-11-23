@@ -1,18 +1,19 @@
 {
   "id": "s1_04",
   "act": 1,
-  "cam": "echo",
+  "cam": "monitor",
   "day": 1,
   "time": "深夜",
-  "bg": "building_night",
-  "visual": "🚶",
-  "speaker": "回照",
+  "bg": "building_doorway_night",
+  "visual": "🌙",
+  "speaker": "",
   "beats": [
-    "（空镜，无 UI）",
+    "（画面右下角的时间码在跳）",
     "深夜，楼道口。",
     "一个人穿着拖鞋站了一会儿。",
     "手里捏着一小截火腿肠。",
     "最后，他又揣回兜里，转身上楼了。"
   ],
-  "next": "ending_demo"
+  "choices": [],
+  "next": "s2_01"
 }

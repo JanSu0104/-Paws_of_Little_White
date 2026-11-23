@@ -1,0 +1,35 @@
+{
+  "id": "s5_04",
+  "act": 5,
+  "cam": "cat",
+  "pose": "back",
+  "day": 6,
+  "time": "白天",
+  "bg": "street_truck",
+  "visual": "🚛",
+  "speaker": "小白",
+  "beats": [
+    "（路边，疾驰的货车）",
+    "地面先开始抖。",
+    "货车来了。",
+    "喇叭声比车身先到。"
+  ],
+  "choices": [
+    {
+      "text": "奋力跳开",
+      "hint": "野性 +5",
+      "effects": {
+        "vars": {"wild": 5}
+      },
+      "next": "s6_01"
+    },
+    {
+      "text": "愣住",
+      "hint": "健康 -20",
+      "effects": {
+        "vars": {"health": -20}
+      },
+      "next": "s6_01"
+    }
+  ]
+}

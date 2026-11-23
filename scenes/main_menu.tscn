@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3 uid="uid://cwjnieid4hwsf"]
 
-[ext_resource type="Script" uid="uid://klkadrfbefue" path="res://scripts/ui/MainMenuUI.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/MainMenuUI.gd" id="1"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -18,19 +18,36 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.1, 0.08, 0.12, 1)
+color = Color(0.09, 0.08, 0.12, 1)
 
 [node name="TitleLabel" type="Label" parent="."]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -80.0
-offset_top = 20.0
-offset_right = 80.0
-offset_bottom = 50.0
+offset_left = -440.0
+offset_top = 104.0
+offset_right = 440.0
+offset_bottom = 176.0
 grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
+theme_override_font_sizes/font_size = 48
 text = "小白：流浪猫生存物语"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -440.0
+offset_top = 184.0
+offset_right = 440.0
+offset_bottom = 228.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.7, 0.65, 0.6, 0.9)
+theme_override_font_sizes/font_size = 24
+text = "七日 · 九种归宿"
 horizontal_alignment = 1
 
 [node name="VBox" type="VBoxContainer" parent="."]
@@ -40,25 +57,58 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -50.0
-offset_top = -40.0
-offset_right = 50.0
-offset_bottom = 60.0
+offset_left = -280.0
+offset_top = -60.0
+offset_right = 280.0
+offset_bottom = 324.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 16
 
 [node name="StartButton" type="Button" parent="VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(520, 64)
+theme_override_font_sizes/font_size = 36
 text = "开始新游戏"
 
 [node name="LoadButton" type="Button" parent="VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(520, 64)
+theme_override_font_sizes/font_size = 36
 text = "读取存档"
+
+[node name="GalleryButton" type="Button" parent="VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(520, 64)
+theme_override_font_sizes/font_size = 36
+text = "结局图鉴"
 
 [node name="SettingsButton" type="Button" parent="VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(520, 64)
+theme_override_font_sizes/font_size = 36
 text = "设置"
 
 [node name="QuitButton" type="Button" parent="VBox"]
 layout_mode = 2
+custom_minimum_size = Vector2(520, 64)
+theme_override_font_sizes/font_size = 36
 text = "退出"
+
+[node name="VersionLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -240.0
+offset_top = -52.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.55, 0.5, 0.45, 0.8)
+theme_override_font_sizes/font_size = 24
+text = "v1.5"
+horizontal_alignment = 2

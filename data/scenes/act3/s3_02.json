@@ -1,9 +1,31 @@
 {
-  "scene_id": "s3_02",
+  "id": "s3_02",
   "act": 3,
-  "title": "撑伞的瞬间",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s3_03"
+  "cam": "human_pov",
+  "day": 3,
+  "time": "夜",
+  "bg": "convenience_store",
+  "visual": "🏪",
+  "speaker": "",
+  "beats": [
+    "（隔着一条巷子）",
+    "店员蹲下来，把肠放在地上。",
+    "然后退后三步，看着它吃。"
+  ],
+  "variants": {
+    "met_clerk": {
+      "condition": "flags.met_clerk",
+      "beats": [
+        "楼上的窗也亮着。"
+      ]
+    },
+    "no_clerk": {
+      "condition": "flags.!met_clerk",
+      "beats": [
+        "巷口很安静。"
+      ]
+    }
+  },
+  "choices": [],
+  "next": "s3_03"
 }

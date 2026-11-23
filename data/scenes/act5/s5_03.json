@@ -1,9 +1,31 @@
 {
-  "scene_id": "s5_03",
+  "id": "s5_03",
   "act": 5,
-  "title": "窗户开了",
-  "location": "居民区",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s6_01"
+  "cam": "human_pov",
+  "day": 5,
+  "time": "白天",
+  "bg": "window_interior",
+  "visual": "🪟",
+  "speaker": "",
+  "beats": [
+    "（那天他没拉窗帘）",
+    "窗后的人看到它在猫群里的样子。",
+    "手里的粮停在半空。"
+  ],
+  "variants": {
+    "leader": {
+      "condition": "flags.cat_leader",
+      "beats": [
+        "他替它高兴。"
+      ]
+    },
+    "loner": {
+      "condition": "flags.!cat_leader",
+      "beats": [
+        "他有点失落。"
+      ]
+    }
+  },
+  "choices": [],
+  "next": "s5_04"
 }

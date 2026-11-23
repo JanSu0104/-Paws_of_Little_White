@@ -1,0 +1,1969 @@
+extends Node
+
+## Headless self-check: the only acceptable gate between a change and an export.
+##
+## Layout assertions are made against the base canvas (the render target under `viewport`
+## stretch mode), so the rects measured here are the pixels the player sees. Behaviour
+## assertions cover the settings model, localisation coverage, key bindings, save files and
+## the overlay stack - every one of these has a Godot silent-failure mode: a script that
+## parses but never runs, a signal nobody emits, a key that fires two commands.
+##
+## Two rules must hold together: the project settings define the render target, and
+## GameManager turns it into a whole-number scale. If either moves without the other, these
+## checks fail on purpose.
+
+const BASE_SIZE := Vector2i(1280, 720)
+const MAX_FONT := 60
+const MIN_FONT := 24
+# The scene "visual" placeholder is a large emoji, not body text.
+const FONT_SIZE_EXCEPTIONS := ["VisualLabel"]
+const VISUAL_FONT_CAP := 120
+## Every size has to be a whole multiple of the pixel font's design grid, which
+## SettingsManager.FONT_GRID states once and both sweeps below read. Measured in
+## tools/font_grid_probe.tscn: on the grid a stem is one uniform width (36px -> 79% of runs exactly
+## 3px), off it the rasterizer alternates (32px -> 61% 3px, 17% 2px) and the reader calls that 糊.
+
+const SceneControllerScript := preload("res://scripts/scenes/SceneController.gd")
+const FontCoverage := preload("res://tools/font_coverage.gd")
+
+const SETTINGS_PANEL := "res://scenes/settings.tscn"
+const PAUSE_PANEL := "res://scenes/pause_menu.tscn"
+const SAVE_PANEL := "res://scenes/save_load.tscn"
+const GALLERY_PANEL := "res://scenes/ending_gallery.tscn"
+
+## ColorRects that are meant to be translucent: they tint the picture behind them instead of
+## carrying text. Everything else that is a background has to be opaque (see _test_panel_opacity).
+const WASH_NODES := ["EchoOverlay"]
+
+## The four singletons the whole codebase assumes. Renaming or dropping one is exactly the
+## class of mistake that leaves the game running with nothing visibly broken. EventBus was a
+## fifth that nobody subscribed to; deleting it is fine, re-adding it would need a reason.
+const AUTOLOADS := ["GameManager", "StateManager", "DataLoader", "SettingsManager"]
+
+## Probe file for the save round-trip. Deliberately not a player slot or the autosave file:
+## running this gate must never destroy someone's progress.
+const PROBE_SAVE := "user://ui_check_probe.json"
+
+## A quoted dotted string in scripts/ is an i18n key by convention, so the catalogue can be
+## checked against its callers without a second list to keep in sync.
+const KEY_PATTERN := "\"([a-z][a-z_]*\\.[A-Za-z][A-Za-z0-9_]*[A-Za-z0-9])\""
+const FORMAT_PATTERN := "%[a-zA-Z0-9.]*[ds]"
+const CONDITION_PATTERN := "^(>=|<=|==|!=|>|<)[0-9]+$"
+
+## The authored narrative graph, restated as things that can be asserted. Everything here is
+## read out of data/scenes and data/endings - the same JSON the engine loads - so adding a
+## check never means maintaining a second copy of the story.
+const START_SCENE := "s1_01"
+const HEART_MAX := 100
+const STATE_VAR_NAMES := ["health", "stamina", "trust", "wild", "heart"]
+## How each narrative flag is disclosed to the player. A choice that grants a flag has to say so in
+## its hint (see _check_choice_hint), but the hint is a tooltip the player reads - so it names the
+## consequence in story language, never the internal id. This table is the only bridge between the
+## two, which is what makes "granted but undisclosed" still fail. Flags a scene variant grants on
+## entry (opened_window / called_help / ignored) have no hint to appear in, so they are absent here
+## on purpose; _test_flag_lifecycle() is what proves those three reach the story.
+const FLAG_HINT_LABELS := {
+	"peeked": "被窗后的人看见",
+	"shelter": "纸箱能回去睡",
+	"met_clerk": "店员记住了你",
+	"fed": "承了它的情",
+	"street_spirit": "街头跟你有了默契",
+	"trust_granny": "老奶奶记住你了",
+	"fear_human": "它记住了害怕",
+	"cat_leader": "猫群开始听你的",
+	"leave_urge": "想离开这座城市",
+	"granny_adopted": "她愿意带你回家",
+	"trust_human": "她让你进了屋",
+	"missed": "错过了这扇窗",
+}
+## A hint is player-facing text, so an internal identifier in it is a leak even when the disclosure
+## rule is satisfied by the label above. Three letters is the floor: 猫群 / 窗 are two.
+const HINT_IDENTIFIER_RE := "[a-z][a-z_]{2,}"
+## The two lists EndingJudge reads flags from. Both count as a flag being used.
+const FLAG_CONDITION_KEYS := ["flags_required", "flags_forbidden"]
+## Longest run of characters an Act 7 beat may share with the ending card it precedes. Three- and
+## four-character overlaps are unavoidable (老猫王, 空调外机); six means the sentence got copied.
+const MAX_SHARED_RUN_WITH_CARD := 6
+## The two prose fields the ending screen shows after the epilogue plays.
+const CARD_TEXT_FIELDS := ["cat_text", "echo_text"]
+## A choice hint is a promise to the player; these are the only numbers it may name.
+const HINT_LABELS := {"健康": "health", "体力": "stamina", "信任": "trust", "野性": "wild", "心软": "heart"}
+
+var checks: int = 0
+var failures: PackedStringArray = []
+
+
+func _ready() -> void:
+	await _test_project_scaling()
+	await _test_export_presets()
+	await _test_scripts_parse()
+	await _test_autoloads()
+	await _test_pixel_scale_policy()
+	await _test_settings_model()
+	await _test_i18n()
+	await _test_keybinds()
+	await _test_save_files()
+	await _test_ending_data()
+	await _test_narrative_reachability()
+	await _test_flag_lifecycle()
+	await _test_epilogue_distinct()
+	await _test_field_consumers()
+	await _test_cat_poses()
+	await _test_main_menu()
+	await _test_template_scene()
+	await _test_panel_opacity()
+	await _test_font_capacity()
+	await _test_font_coverage()
+	await _test_font_raster()
+	await _test_settings_panel()
+	await _test_pause_panel()
+	await _test_save_panel()
+	await _test_overlay_stack()
+	await _test_scene_uids()
+	await _test_scene_references()
+	await _test_ending_scene()
+	await _test_ending_gallery()
+
+	for f in failures:
+		print("FAIL  ", f)
+	print("SUMMARY  checks=%d  failures=%d" % [checks, failures.size()])
+	print("RESULT   ", "PASS" if failures.is_empty() else "FAIL")
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+func expect(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		failures.append(message)
+
+
+# --------------------------------------------------------------------- project + scripts
+
+func _test_project_scaling() -> void:
+	_expect_setting("display/window/size/viewport_width", BASE_SIZE.x)
+	_expect_setting("display/window/size/viewport_height", BASE_SIZE.y)
+	_expect_setting("display/window/stretch/mode", "viewport")
+	_expect_setting("display/window/stretch/aspect", "keep")
+	# fractional, because the default policy is 'fit': the canvas has to follow a window of any
+	# size. SettingsManager._apply_display() puts it back to integer for the 'int' mode and for a
+	# pinned step that lands on the grid, so this value is only what the first frames use.
+	_expect_setting("display/window/stretch/scale_mode", "fractional")
+	_expect_setting("rendering/textures/canvas_textures/default_texture_filter", 0)
+
+	expect(GameManager.BASE_VIEWPORT == BASE_SIZE,
+		"GameManager.BASE_VIEWPORT %s disagrees with the project viewport %s" % [str(GameManager.BASE_VIEWPORT), str(BASE_SIZE)])
+
+	# The editor-run window must itself be a whole multiple, or integer scaling letterboxes it.
+	var override_w := int(ProjectSettings.get_setting("display/window/size/window_width_override", 0))
+	var override_h := int(ProjectSettings.get_setting("display/window/size/window_height_override", 0))
+	if override_w > 0 and override_h > 0:
+		expect(override_w % BASE_SIZE.x == 0 and override_h % BASE_SIZE.y == 0
+			and override_w / BASE_SIZE.x == override_h / BASE_SIZE.y,
+			"window override %dx%d is not one integer multiple of %dx%d" % [override_w, override_h, BASE_SIZE.x, BASE_SIZE.y])
+
+	# The shipped icon: 小白 since v1.6. The engine default is not a game icon.
+	var icon := String(ProjectSettings.get_setting("application/config/icon", ""))
+	expect(icon != "" and icon != "res://icon.svg", "application/config/icon is '%s'" % icon)
+	expect(ResourceLoader.exists(icon), "icon '%s' does not exist" % icon)
+
+	# Three buses because SettingsManager owns three volume sliders; a missing bus means a
+	# slider that moves and changes nothing. Ask AudioServer rather than the resource: an
+	# AudioBusLayout exposes no array to GDScript, and a layout that failed to load at startup
+	# would still parse.
+	var bus_path := String(ProjectSettings.get_setting("audio/buses/default_bus_layout", ""))
+	expect(ResourceLoader.exists(bus_path), "audio/buses/default_bus_layout is '%s'" % bus_path)
+	var buses: Array = []
+	for i in AudioServer.get_bus_count():
+		buses.append(AudioServer.get_bus_name(i))
+	for want in ["Master", "BGM", "SFX"]:
+		expect(want in buses, "audio buses are %s - no '%s'" % [str(buses), want])
+
+
+func _expect_setting(key: String, want: Variant) -> void:
+	var got: Variant = ProjectSettings.get_setting(key, "<missing>")
+	expect(got == want, "setting %s should be %s but is %s" % [key, str(want), str(got)])
+
+
+## The package contents gate. "all_resources" packs everything under res:// that Godot can
+## import, which includes the previous releases' macOS .icns files: the v1.6 pck carried six of
+## them and every export made the next one bigger (2.40 -> 2.86 MB). exports/ must stay out of
+## the filter list's blind spot, or the pck grows by one .icns per release forever.
+##
+## exclude_filter is not enough on its own. Once Godot has *imported* a file it packs the derived
+## resource and keeps the source path in the index, and the Web export drops index.png,
+## index.icon.png and index.apple-touch-icon.png into exports/vX.Y/web/ as ordinary project files.
+## The first v1.8 pcks carried all three (28,174 bytes) even though every preset already listed
+## exports/*. exports/.gdignore keeps the importer out of the folder entirely; a leftover .import
+## file means something got in before the guard existed.
+func _test_export_presets() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("res://export_presets.cfg") != OK:
+		expect(false, "export_presets.cfg cannot be parsed")
+		return
+
+	var seen: Array = []
+	for i in 8:
+		var section := "preset.%d" % i
+		if not cfg.has_section(section):
+			continue
+		var preset_name := String(cfg.get_value(section, "name", ""))
+		var options := section + ".options"
+		seen.append(preset_name)
+		var excludes := String(cfg.get_value(section, "exclude_filter", ""))
+		for want in ["tools/", "exports/", "publish/", "docs/"]:
+			expect(want in excludes, "preset '%s' exclude_filter is '%s' - missing %s" % [preset_name, excludes, want])
+		var icon := String(cfg.get_value(options, "application/icon", ""))
+		if icon != "":
+			expect(ResourceLoader.exists(icon), "preset '%s' icon '%s' does not exist" % [preset_name, icon])
+
+	for want in ["Windows Desktop", "macOS", "Linux", "Web"]:
+		expect(want in seen, "no export preset named '%s'" % want)
+
+	# The gate is .gdignore (importer), not exclude_filter (packer): once Godot has an .import for a
+	# file, export_filter="all_resources" puts it in every pck even if no scene loads it. Four folders
+	# hold images that are not game assets - the exports, the studio upload package, the design docs
+	# (a 1 MB promo poster) and the 6x sprite previews.
+	var gated := {
+		"res://exports": "exports/.gdignore",
+		"res://publish": "publish/.gdignore",
+		"res://docs": "docs/.gdignore",
+		"res://assets/sprites/xiaobai/preview": "assets/sprites/xiaobai/preview/.gdignore",
+	}
+	for dir in gated:
+		var gate := String(gated[dir])
+		expect(FileAccess.file_exists(gate),
+			"%s is missing - the importer packs this folder's images into every pck" % gate)
+		var stray: Array = _collect_files(dir, ["import"])
+		var stray_text := ", ".join(PackedStringArray(stray))
+		expect(stray.is_empty(), "%s were imported as resources: %s" % [dir, stray_text])
+
+
+func _test_scripts_parse() -> void:
+	for path in _collect_files("res://scripts", ["gd"]):
+		var script := load(path) as GDScript
+		expect(script != null and script.can_instantiate(), "%s does not compile" % path)
+
+
+func _test_autoloads() -> void:
+	for singleton in AUTOLOADS:
+		expect(get_node_or_null("/root/" + singleton) != null, "autoload '%s' is missing" % singleton)
+
+	for entry in ProjectSettings.get_property_list():
+		var key: String = entry.name
+		if not key.begins_with("autoload/"):
+			continue
+		var singleton: String = key.trim_prefix("autoload/")
+		var path: String = str(ProjectSettings.get_setting(key)).lstrip("*")
+		var node := get_node_or_null("/root/" + singleton)
+		expect(node != null, "autoload '%s' failed to instantiate (check %s)" % [singleton, path])
+		if node == null:
+			continue
+		var script := node.get_script() as GDScript
+		if script != null:
+			var global_name := script.get_global_name()
+			expect(global_name != singleton,
+				"autoload script %s declares 'class_name %s' which hides the singleton" % [path, singleton])
+
+
+## The scaling policy is what makes 2K show 2x and 4K 3x. Assert the numbers, because a stray
+## `* 0.8` or a wrong clamp silently turns crisp pixels into blurry ones.
+## Base 1280x720 (v2.0) leaves 1080p without any whole multiple - 1920/1280 = 1.5 - and that
+## fractional step is what "fit" exists for, not a bug to snap away.
+func _test_pixel_scale_policy() -> void:
+	var cases := [
+		[Vector2i(1920, 1080), 1],
+		[Vector2i(2560, 1440), 2],
+		[Vector2i(3840, 2160), 3],
+		[Vector2i(7680, 4320), 6],
+		[Vector2i(1366, 768), 1],
+		[Vector2i(1280, 720), 1],
+		[Vector2i(640, 360), 0],
+	]
+	for case in cases:
+		var got: int = GameManager._scale_fitting(case[0])
+		expect(got == case[1], "%s should scale %dx%d but picks %dx%d" % [str(case[0]), BASE_SIZE.x, BASE_SIZE.y, case[1], got])
+	# 10240x5760 is 8 base canvases wide, so the only way this reads 6 is by being clamped.
+	expect(GameManager._scale_fitting(Vector2i(10240, 5760)) == GameManager.MAX_PIXEL_SCALE,
+		"scale should be capped at MAX_PIXEL_SCALE (%d)" % GameManager.MAX_PIXEL_SCALE)
+
+	# Every pinned step the settings panel offers must be a whole multiple of the base canvas,
+	# or the panel can ask for a size integer stretching cannot reach.
+	for step in SettingsManager.SCALE_STEPS:
+		if step == SettingsManager.SCALE_FIT or step == SettingsManager.SCALE_INT:
+			continue
+		var size := BASE_SIZE * int(step)
+		expect(size.x % BASE_SIZE.x == 0 and size.y % BASE_SIZE.y == 0,
+			"scale step %s is not a whole multiple of %s" % [step, str(BASE_SIZE)])
+		expect(int(step) <= GameManager.MAX_PIXEL_SCALE,
+			"scale step %s exceeds MAX_PIXEL_SCALE (%d)" % [step, GameManager.MAX_PIXEL_SCALE])
+
+	# The promise the player gets on a fresh install: nothing resizes their window.
+	var default_step := String(SettingsManager.DEFAULTS.scale_step)
+	expect(default_step == SettingsManager.SCALE_FIT,
+			"the default scale step should be '%s' so the window belongs to the player, got '%s'"
+			% [SettingsManager.SCALE_FIT, default_step])
+
+	# The grid mode's floor: one whole canvas, never zero.
+	expect(GameManager.pixel_scale_for(Vector2i(500, 300)) == 1,
+		"one whole canvas is the floor, got %d" % GameManager.pixel_scale_for(Vector2i(500, 300)))
+	expect(GameManager.pixel_scale_for(Vector2i(1024, 768)) == 1,
+		"a 1024x768 work area should pick 1x, got %d" % GameManager.pixel_scale_for(Vector2i(1024, 768)))
+
+	# The startup window: the largest canvas-shaped box inside the work area. The old rule took the
+	# largest *whole* multiple, which at a 640x360 base meant "fills a 1080p screen" and at
+	# 1280x720 means "a 1280x720 window in the corner of one" - so it now fills, and the integer
+	# discipline lives in the "整数倍" step instead. Table-tested because headless has no window to
+	# measure; the windowed gate for the real thing is tools/window_probe.gd.
+	for area in [Vector2i(1024, 768), Vector2i(500, 300), Vector2i(1512, 841),
+			Vector2i(1920, 1080), Vector2i(2560, 1415), Vector2i(3024, 1684)]:
+		var startup: Vector2i = GameManager.largest_canvas_for(area)
+		expect(startup.x <= area.x and startup.y <= area.y,
+				"the startup window %s hangs off a %s work area" % [str(startup), str(area)])
+		var ratio: float = float(startup.x) / float(startup.y)
+		expect(absf(ratio - float(BASE_SIZE.x) / float(BASE_SIZE.y)) < 0.02,
+				"the startup window %s is no longer 16:9 (ratio %.4f)" % [str(startup), ratio])
+		# Filling one axis is the difference between "the picture is as big as the screen allows"
+		# and "the multiples happen to leave a margin" - v1.6's bug was a canvas nobody filled.
+		expect(startup.x == area.x or startup.y == area.y,
+				"a %s work area got a %s startup window: neither axis is filled" % [str(area), str(startup)])
+		if area.x >= BASE_SIZE.x and area.y >= BASE_SIZE.y:
+			expect(startup.x >= BASE_SIZE.x and startup.y >= BASE_SIZE.y,
+					"a %s work area can show a whole canvas, but the startup window is %s" % [str(area), str(startup)])
+	expect(GameManager.largest_canvas_for(Vector2i.ZERO) == BASE_SIZE,
+		"with no display to measure, the startup size should be one canvas, got %s"
+		% str(GameManager.largest_canvas_for(Vector2i.ZERO)))
+
+	var work := Vector2i(1512, 841)
+	var dragged_sizes := [
+		Vector2i(1000, 700), Vector2i(1366, 768), Vector2i(2000, 500), Vector2i(641, 361),
+		Vector2i(1512, 841), Vector2i(500, 300), Vector2i(900, 1200),
+	]
+
+	# "fit" is the whole point of v1.7: the size the player dragged to is the size they keep.
+	# v1.6.1 snapped every one of these onto the pixel grid, which read as the game only being
+	# playable at four sizes. The one exception is a window bigger than the display, where no
+	# amount of keeping-it-alone helps: the canvas cannot be seen and the title bar is unreachable.
+	for size in dragged_sizes:
+		var kept: Vector2i = SettingsManager.window_target_for(size, SettingsManager.SCALE_FIT, work)
+		if size.x <= work.x and size.y <= work.y:
+			expect(kept == size, "'fit' must leave %s alone, maths says %s" % [str(size), str(kept)])
+			continue
+		expect(kept.x <= work.x and kept.y <= work.y,
+				"'fit' left %s (%s) bigger than the work area %s" % [str(size), str(kept), str(work)])
+		var asked := float(size.x) / float(size.y)
+		expect(absf(float(kept.x) / float(kept.y) - asked) < 0.02,
+				"'fit' pulled %s back to %s instead of keeping its shape" % [str(size), str(kept)])
+
+	# The number from the player's screenshot, kept as its own case: 6x asked for 3840x2160 on a
+	# 3024x1684 screen, macOS clamped only the height, and the settings panel hung off the right.
+	var oversized: Vector2i = SettingsManager.window_target_for(
+			Vector2i(3840, 2160), SettingsManager.SCALE_FIT, work)
+	expect(oversized.x <= work.x and oversized.y <= work.y,
+			"'fit' left %s bigger than the work area %s" % [str(oversized), str(work)])
+	var want_ratio := 3840.0 / 2160.0
+	var got_ratio := float(oversized.x) / float(oversized.y)
+	expect(absf(got_ratio - want_ratio) < 0.01,
+			"clamping %s to %s changed its shape: ratio %.4f vs %.4f"
+			% [str(Vector2i(3840, 2160)), str(work), got_ratio, want_ratio])
+
+	# A pinned step asks for that many canvases and is clamped the same way instead of being
+	# allowed to hang off the screen; only a step that actually fits keeps whole-pixel stretching.
+	for step in ["1", "2", "3", "4", "6"]:
+		var exact := BASE_SIZE * int(step)
+		var got: Vector2i = SettingsManager.window_target_for(Vector2i(800, 600), step, work)
+		expect(got.x <= work.x and got.y <= work.y,
+				"pinned %sx gives %s, bigger than work area %s" % [step, str(got), str(work)])
+		var fits := exact.x <= work.x and exact.y <= work.y
+		expect(SettingsManager.uses_grid(step, work) == fits,
+				"pinned %sx should %s use whole-pixel stretching on a %s work area"
+				% [step, "does" if fits else "cannot", str(work)])
+		if fits:
+			expect(got == exact, "pinned %sx should be exactly %s, got %s" % [step, str(exact), str(got)])
+	expect(SettingsManager.uses_grid(SettingsManager.SCALE_FIT, work) == false,
+			"'fit' must never claim whole-pixel stretching; the window size is not its choice")
+	expect(SettingsManager.uses_grid(SettingsManager.SCALE_INT, work),
+			"'int' is the mode that exists to keep whole pixels; it must ask for integer stretch")
+
+	# "int" is v1.6.1's rule kept as an opt-in: the window lands on the grid, so that mode still
+	# has no bars inside the client area. The maths is asserted here; what actually lands on a
+	# real window is tools/window_probe.gd's job.
+	#
+	# Two work areas are needed since the base doubled: on the 1512x841 laptop every whole
+	# multiple collapses to one canvas, which would let a broken rule pass unnoticed. The Retina
+	# and 4K rows are what prove the ladder still has rungs.
+	var snap_cases := [
+		[Vector2i(1512, 841), Vector2i(1512, 841), Vector2i(1280, 720)],
+		[Vector2i(1512, 841), Vector2i(1000, 700), Vector2i(1280, 720)],
+		[Vector2i(1512, 841), Vector2i(2000, 500), Vector2i(1280, 720)],
+		[Vector2i(1512, 841), Vector2i(3024, 1684), Vector2i(1280, 720)],
+		[Vector2i(3024, 1684), Vector2i(3024, 1684), Vector2i(2560, 1440)],
+		[Vector2i(3024, 1684), Vector2i(2560, 1440), Vector2i(2560, 1440)],
+		[Vector2i(3024, 1684), Vector2i(2000, 900), Vector2i(1280, 720)],
+		[Vector2i(3024, 1684), Vector2i(500, 300), Vector2i(1280, 720)],
+		[Vector2i(3840, 2160), Vector2i(3840, 2160), Vector2i(3840, 2160)],
+		[Vector2i(3840, 2160), Vector2i(2600, 1500), Vector2i(2560, 1440)],
+		[Vector2i(3840, 2160), Vector2i(1400, 1000), Vector2i(1280, 720)],
+		# 1080p has no whole multiple of this base above 1x: 1920/1280 = 1.5, and "int" gives up
+		# the rest of the screen rather than splitting pixels. That is the documented trade-off.
+		[Vector2i(1920, 1080), Vector2i(1920, 1080), Vector2i(1280, 720)],
+	]
+	for case in snap_cases:
+		var snapped: Vector2i = SettingsManager.window_target_for(
+				case[1], SettingsManager.SCALE_INT, case[0])
+		expect(snapped == case[2], "work area %s, dragged to %s: 'int' should snap to %s, maths says %s"
+			% [str(case[0]), str(case[1]), str(case[2]), str(snapped)])
+
+	# Snapping waits for the size to stop moving. Too few frames and it fights the drag; too
+	# many and the windowed gate reads "not snapped yet" and reports a false failure.
+	var settle := RegEx.new()
+	settle.compile("SETTLE_FRAMES := ([0-9]+)")
+	var probe_found := settle.search(_read_file("res://tools/window_probe.gd"))
+	expect(probe_found != null, "tools/window_probe.gd has no SETTLE_FRAMES to compare the snap delay against")
+	if probe_found != null:
+		expect(GameManager.WINDOW_SNAP_FRAMES < int(probe_found.get_string(1)),
+			"WINDOW_SNAP_FRAMES=%d is not below window_probe's SETTLE_FRAMES=%s, so the gate cannot see the snap"
+			% [GameManager.WINDOW_SNAP_FRAMES, probe_found.get_string(1)])
+	expect(GameManager.WINDOW_SNAP_FRAMES > 1,
+		"WAIT %d frame(s): snapping that eagerly fires on every frame of a drag" % GameManager.WINDOW_SNAP_FRAMES)
+
+	# The window belongs to us on desktop only. On Web it belongs to the page: sizing it shrinks
+	# the engine viewport inside a canvas that stays where the browser put it, which is how the
+	# first v1.8 browser build drew the game 640x360 in the corner of a 1242x1326 canvas.
+	for ours in [["macos", true], ["windows", true], ["linux", true], ["web", false], ["headless", false]]:
+		expect(GameManager.window_is_ours(String(ours[0])) == bool(ours[1]),
+			"platform '%s' should %s own the window size" % [ours[0], "" if bool(ours[1]) else "not"])
+	expect(GameManager.manages_window() == false,
+		"the self-check runs headless, where no window policy may run at all")
+
+
+# -------------------------------------------------------------------------- settings model
+
+func _test_settings_model() -> void:
+	expect(SettingsManager.defaults() == SettingsManager.DEFAULTS,
+		"defaults() must hand back an exact copy of DEFAULTS")
+
+	# Clamping is the only defence against a hand-edited settings.json.
+	var clamp_cases := [
+		["master_volume", 999, 100],
+		["master_volume", -20, 0],
+		["fps_cap", 45, SettingsManager.DEFAULTS.fps_cap],
+		["font_size", "giant", SettingsManager.DEFAULTS.font_size],
+		["scale_step", "5", SettingsManager.DEFAULTS.scale_step],
+		["typewriter", "turbo", SettingsManager.DEFAULTS.typewriter],
+		["language", "fr", SettingsManager.DEFAULTS.language],
+	]
+	for case in clamp_cases:
+		var got: Variant = SettingsManager._clamp_value(String(case[0]), case[1])
+		expect(got == case[2], "_clamp_value('%s', %s) gave %s, expected %s" % [case[0], str(case[1]), str(got), str(case[2])])
+
+	# The value tables the panel walks must all be usable.
+	for bound in [MIN_FONT, MAX_FONT, VISUAL_FONT_CAP]:
+		expect(bound % SettingsManager.FONT_GRID == 0,
+			"the font band itself is off-grid (%d); it would demand a size the font cannot draw evenly" % bound)
+	for step in SettingsManager.FONT_STEPS:
+		expect(SettingsManager.FONT_TABLE.has(step), "FONT_TABLE has no '%s' step" % step)
+		var table: Dictionary = SettingsManager.FONT_TABLE[step]
+		for kind in ["title", "speaker", "body", "button", "hud", "dense", "meta", "visual"]:
+			var px: int = int(table.get(kind, 0))
+			var cap := VISUAL_FONT_CAP if kind == "visual" else MAX_FONT
+			expect(px >= MIN_FONT and px <= cap, "%s/%s is %d, outside %d-%d" % [step, kind, px, MIN_FONT, cap])
+			expect(px % SettingsManager.FONT_GRID == 0,
+				"%s/%s is %d px, not a multiple of the font's %dpx grid" % [step, kind, px, SettingsManager.FONT_GRID])
+		# large is the step that has historically overflowed the panels; keep it ordered.
+		expect(table.body < table.title, "%s: body %d is not below title %d" % [step, table.body, table.title])
+		expect(table.body <= table.speaker, "%s: body %d exceeds speaker %d" % [step, table.body, table.speaker])
+
+	for step in SettingsManager.TYPEWRITER_STEPS:
+		expect(SettingsManager.TYPEWRITER_DELAY.has(step), "no delay for typewriter '%s'" % step)
+		var delay: float = float(SettingsManager.TYPEWRITER_DELAY[step])
+		expect(delay > 0.0, "typewriter '%s' is %f; a 0-length tween never fires its callback" % [step, delay])
+	# The steps are named as a speed ladder, so they have to actually be one: slow > normal >
+	# fast > instant. Two steps sharing a value makes a settings row a lie.
+	for i in range(1, SettingsManager.TYPEWRITER_STEPS.size()):
+		var slower: float = float(SettingsManager.TYPEWRITER_DELAY[SettingsManager.TYPEWRITER_STEPS[i - 1]])
+		var faster: float = float(SettingsManager.TYPEWRITER_DELAY[SettingsManager.TYPEWRITER_STEPS[i]])
+		var pair: String = "%s / %s" % [SettingsManager.TYPEWRITER_STEPS[i - 1], SettingsManager.TYPEWRITER_STEPS[i]]
+		expect(slower > faster, "typewriter %s: %f is not slower than %f" % [pair, slower, faster])
+	for lc in SettingsManager.LANGUAGES:
+		expect(FileAccess.file_exists("res://data/i18n/%s.json" % lc), "no catalogue for locale '%s'" % lc)
+	for cap in SettingsManager.FPS_CAPS:
+		expect(SettingsManager._clamp_value("fps_cap", cap) == cap, "%d FPS should survive clamping" % cap)
+
+	# Live effects, not just stored numbers. The body size is read here rather than restated, so
+	# re-tuning FONT_TABLE does not need a matching edit in this gate.
+	SettingsManager.set_value("font_size", "normal")
+	var body_normal := SettingsManager.font_px("body")
+	SettingsManager.set_value("font_size", "large")
+	expect(SettingsManager.font_px("body") > body_normal,
+		"'large' body is %d px, not bigger than 'normal' (%d px)"
+		% [SettingsManager.font_px("body"), body_normal])
+	SettingsManager.set_value("typewriter", "fast")
+	expect(SettingsManager.typewriter_delay() == 0.03, "fast should be 0.03s/char, got %f" % SettingsManager.typewriter_delay())
+	SettingsManager.set_value("language", "en")
+	expect(SettingsManager.locale() == "en", "locale should be en")
+	expect(SettingsManager.t("set.title") == "Settings", "English catalogue gave '%s'" % SettingsManager.t("set.title"))
+	SettingsManager.set_value("language", "zh")
+	expect(SettingsManager.t("set.title") == "设置", "Chinese catalogue gave '%s'" % SettingsManager.t("set.title"))
+	SettingsManager.reset_to_defaults()
+	expect(SettingsManager.values == SettingsManager.DEFAULTS,
+		"reset_to_defaults() left %s behind" % str(SettingsManager.values))
+
+	# Persistence: what is saved must be what is reloaded. set_value() writes on its own, so the
+	# in-memory value is changed behind its back - only the file can put 25 back.
+	SettingsManager.set_value("master_volume", 25)
+	SettingsManager.values["master_volume"] = 80
+	SettingsManager.load_settings()
+	expect(int(SettingsManager.values["master_volume"]) == 25,
+		"settings.json round-trip lost master_volume (got %s)" % str(SettingsManager.values["master_volume"]))
+	SettingsManager.reset_to_defaults()
+
+	# An unknown key must not become a setting the apply step cannot understand.
+	var before: Dictionary = SettingsManager.defaults()
+	SettingsManager.set_value("not_a_setting", 3)
+	expect(SettingsManager.defaults() == before, "set_value() accepted an unknown key")
+
+
+# ------------------------------------------------------------------------- localisation
+
+func _test_i18n() -> void:
+	var tables := SettingsManager.string_tables()
+	expect(tables.has("zh") and tables.has("en"), "expected zh + en catalogues, got %s" % str(tables.keys()))
+	var zh: Dictionary = tables.get("zh", {})
+	var en: Dictionary = tables.get("en", {})
+
+	expect(zh.size() >= 90, "the UI catalogue shrank to %d keys" % zh.size())
+	expect(zh.keys() == en.keys(), "zh/en key sets differ: %s" % str(_symmetric_difference(zh, en)))
+
+	var key_regex := RegEx.new()
+	key_regex.compile(FORMAT_PATTERN)
+	for key in zh:
+		var zh_text := String(zh[key])
+		expect(zh_text != "", "'%s' is empty" % key)
+		expect(String(en.get(key, "")) != "", "'%s' is empty in en" % key)
+		var zh_forms := _matches(key_regex, zh_text)
+		var en_forms := _matches(key_regex, String(en.get(key, "")))
+		expect(zh_forms == en_forms,
+			"'%s' formats differ: zh %s vs en %s" % [key, str(zh_forms), str(en_forms)])
+
+	# Missing keys fall through as the key itself - a visible string, never a blank panel.
+	expect(SettingsManager.t("nothing.not_here") == "nothing.not_here",
+		"an unknown key should read back as itself, got '%s'" % SettingsManager.t("nothing.not_here"))
+	expect(not SettingsManager.has_string("nothing.not_here"), "has_string() lied about a missing key")
+
+	# Every dotted literal in scripts/ must exist in the catalogue, or the panel shows the key.
+	var used := 0
+	for path in _collect_files("res://scripts", ["gd"]):
+		for found in _matches(_key_regex(), _read_file(path)):
+			used += 1
+			expect(SettingsManager.has_string(found), "%s uses undefined i18n key '%s'" % [path, found])
+	expect(used >= 40, "only %d i18n keys referenced from scripts - the scan is broken" % used)
+
+	# Keys built at runtime by concatenation ("cam." + cam, "time." + raw) are invisible to the
+	# literal scan above, so check the values the shipped scene data actually feeds them.
+	for entry in GameManager.scenes_data.values():
+		var cam := String(entry.get("cam", ""))
+		if cam != "" and cam != "cat":
+			expect(SettingsManager.has_string("cam." + cam), "camera '%s' has no label" % cam)
+		var raw_time := String(entry.get("time", ""))
+		if raw_time != "":
+			expect(SettingsManager.has_string("time." + raw_time), "time '%s' has no translation" % raw_time)
+
+
+func _matches(regex: RegEx, text: String) -> Array:
+	var out: Array = []
+	for m in regex.search_all(text):
+		out.append(m.get_string(1))
+	return out
+
+
+func _key_regex() -> RegEx:
+	var regex := RegEx.new()
+	regex.compile(KEY_PATTERN)
+	return regex
+
+
+func _symmetric_difference(a: Dictionary, b: Dictionary) -> Array:
+	var out: Array = []
+	for key in a.keys():
+		if not b.has(key):
+			out.append("only zh: " + String(key))
+	for key in b.keys():
+		if not a.has(key):
+			out.append("only en: " + String(key))
+	return out
+
+
+# ------------------------------------------------------------------------------ keybinds
+
+func _test_keybinds() -> void:
+	for action in SettingsManager.REBINDABLE_ACTIONS:
+		expect(InputMap.has_action(action), "InputMap has no '%s' action" % action)
+		expect(InputMap.action_get_events(action).size() > 0, "'%s' has no binding" % action)
+		expect(SettingsManager.key_events(action).size() > 0, "'%s' has no stored binding" % action)
+
+	# advance must keep mouse + Space + Enter out of the box, or a click cannot move dialogue.
+	expect(SettingsManager.key_events(SettingsManager.ACTION_ADVANCE).size() == 3,
+		"advance has %d default bindings, expected 3" % SettingsManager.key_events(SettingsManager.ACTION_ADVANCE).size())
+
+	# A key binds to one action only: re-binding F5 must take it away from quick_save.
+	var f5 := InputEventKey.new()
+	f5.physical_keycode = KEY_F5
+	expect(_action_has_key("quick_save", KEY_F5), "F5 should start bound to quick_save")
+	expect(SettingsManager.bind_event(SettingsManager.ACTION_ADVANCE, f5), "binding F5 to advance failed")
+	expect(_action_has_key(SettingsManager.ACTION_ADVANCE, KEY_F5), "F5 never reached advance")
+	expect(not _action_has_key("quick_save", KEY_F5), "F5 stayed on quick_save after rebinding")
+
+	SettingsManager.reset_keybind(SettingsManager.ACTION_QUICK_SAVE)
+	expect(_action_has_key("quick_save", KEY_F5), "reset_keybind() did not restore F5")
+
+	# Round-tripping through the saved form, because the file is the only durable shape.
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_RIGHT
+	var entry := SettingsManager.event_to_dict(mouse)
+	expect(not entry.is_empty(), "a mouse button did not serialise")
+	var back := SettingsManager._event_from_dict(entry)
+	expect(back is InputEventMouseButton, "a mouse binding did not deserialise")
+	expect(SettingsManager._event_from_dict({"type": "nonsense"}) == null,
+		"_event_from_dict should reject an unknown type")
+	# InputEvent itself is abstract in 4.4, so the "unbindable" case uses a concrete motion event.
+	expect(SettingsManager.event_to_dict(InputEventMouseMotion.new()).is_empty(),
+		"an unbindable event serialised anyway")
+
+	expect(SettingsManager.action_labels("quick_save").contains("F5"),
+		"quick_save reads as '%s'" % SettingsManager.action_labels("quick_save"))
+	SettingsManager.reset_to_defaults()
+	expect(_action_has_key(SettingsManager.ACTION_ADVANCE, KEY_SPACE), "Space was not restored to advance")
+	expect(_action_has_key("pause_menu", KEY_ESCAPE), "Escape was not restored to the pause menu")
+
+
+func _action_has_key(action: String, keycode: int) -> bool:
+	for event in InputMap.action_get_events(action):
+		var key := event as InputEventKey
+		if key != null and (key.physical_keycode == keycode or key.keycode == keycode):
+			return true
+	return false
+
+
+# --------------------------------------------------------------------------- save files
+
+func _test_save_files() -> void:
+	# 1-based slot paths: an earlier draft looped 0..MAX and read the wrong file.
+	expect(StateManager._path(1) == "user://save_slot_1.json", "slot 1 writes to '%s'" % StateManager._path(1))
+	expect(StateManager._path(StateManager.MAX_SAVE_SLOTS).ends_with("5.json"),
+		"the last slot path is '%s'" % StateManager._path(StateManager.MAX_SAVE_SLOTS))
+	expect(not StateManager.save_game(0), "slot 0 must be refused")
+	expect(not StateManager.save_game(StateManager.MAX_SAVE_SLOTS + 1), "a slot past MAX_SAVE_SLOTS must be refused")
+
+	GameManager.reset_state()
+	GameManager.state.vars["trust"] = 42
+	GameManager.state.flags = ["opened_window"]
+	GameManager.state.ending_gallery = ["survivor"]
+	expect(StateManager._write_state(PROBE_SAVE), "the probe save could not be written")
+
+	GameManager.reset_state()
+	GameManager.state.ending_gallery = ["adopted"]
+	expect(StateManager._read_and_apply(PROBE_SAVE), "the probe save could not be read back")
+	expect(int(GameManager.state.vars.trust) == 42, "trust restored as %s" % str(GameManager.state.vars.trust))
+	expect("opened_window" in GameManager.state.flags, "flags were not restored")
+	# The gallery is a collection record: loading an older save must not un-earn an ending.
+	expect("survivor" in GameManager.state.ending_gallery and "adopted" in GameManager.state.ending_gallery,
+		"ending_gallery should merge, got %s" % str(GameManager.state.ending_gallery))
+
+	# A hand-edited or older file may carry keys this build does not know.
+	_write_raw(PROBE_SAVE, '{"state": {"vars": {"trust": 7, "mystery": 9}, "flags": "not an array"}}')
+	GameManager.reset_state()
+	expect(StateManager._read_and_apply(PROBE_SAVE), "a partial save should still load")
+	expect(not GameManager.state.vars.has("mystery"), "an unknown var leaked into the state")
+	expect(GameManager.state.flags is Array, "a non-array flags field should fall back to []")
+
+	_write_raw(PROBE_SAVE, "this is not json")
+	expect(not StateManager._read_and_apply(PROBE_SAVE), "a corrupt save reported success")
+	DirAccess.remove_absolute(PROBE_SAVE)
+	expect(not StateManager._read_and_apply(PROBE_SAVE), "a missing save reported success")
+	GameManager.reset_state()
+
+	# What the save list reads for every row.
+	var meta := StateManager.get_slot_info(StateManager.AUTO_SLOT)
+	expect(meta is Dictionary, "get_slot_info must always answer with a Dictionary")
+
+
+# --------------------------------------------------------------------------- endings
+
+func _test_ending_data() -> void:
+	var endings: Array = GameManager.endings_data
+	expect(endings.size() == 9, "%d endings defined, expected 9" % endings.size())
+	var priorities := {}
+	var ids := {}
+	for entry in endings:
+		var ending: Dictionary = entry
+		var eid := String(ending.get("id", ""))
+		expect(eid != "", "an ending has no id")
+		expect(not ids.has(eid), "duplicate ending id '%s'" % eid)
+		ids[eid] = true
+		for field in ["priority", "title", "cat_text", "echo_text", "conditions"]:
+			expect(ending.has(field), "'%s' has no %s" % [eid, field])
+		# English prose ships beside the Chinese, or the EN build shows Chinese mid-sentence.
+		for field in ["title_en", "cat_text_en", "echo_text_en"]:
+			expect(String(ending.get(field, "")).length() > 0, "'%s' has no %s" % [eid, field])
+		var priority := int(ending.get("priority", 0))
+		expect(not priorities.has(priority), "priority %d is used by '%s' and '%s'" % [priority, priorities.get(priority, "?"), eid])
+		priorities[priority] = eid
+
+	expect(ids.has("survivor") and ids.has("death"), "the fallback and death endings must both exist")
+	expect(EndingJudge.judge(GameManager.state, endings) != "", "no ending matched a fresh state")
+
+	# Ending thresholds are written as operator strings; the judge only understands the
+	# handful GameManager implements, so a typo there silently locks an ending forever.
+	var condition_regex := RegEx.new()
+	condition_regex.compile(CONDITION_PATTERN)
+	for entry in endings:
+		var ending: Dictionary = entry
+		var vars_conditions: Dictionary = ending.get("conditions", {}).get("vars", {})
+		for key in vars_conditions:
+			var expr := String(vars_conditions[key])
+			expect(condition_regex.search(expr) != null,
+				"ending '%s' has an unreadable condition '%s' on '%s'" % [String(ending.id), expr, key])
+
+
+# ------------------------------------------------------------------- narrative graph
+
+## Where each flag can come from: a choice the player makes, or a 回照 variant that matched when
+## the scene was entered. Returned as flag -> provenance so a failure names the place to fix.
+func _collect_flag_grants() -> Dictionary:
+	var grants := {}
+	for scene_id in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		for choice_entry in entry.get("choices", []):
+			var choice: Dictionary = choice_entry
+			for flag in choice.get("effects", {}).get("flags_add", []):
+				grants[String(flag)] = "%s 的选项「%s」" % [scene_id, String(choice.get("text", ""))]
+		var variants: Dictionary = entry.get("variants", {})
+		for variant_key in variants:
+			var variant: Dictionary = variants[variant_key]
+			for flag in (variant.get("effects", {}) as Dictionary).get("flags_add", []):
+				grants[String(flag)] = "%s 的回照变体 '%s'" % [scene_id, variant_key]
+	return grants
+
+
+## The other half of the same question: which flags anything ever asks for. GameManager.has_flag()
+## is called from exactly two places - the condition parser and the ending judge - so this walk
+## over conditions plus the endings' required/forbidden lists is the complete set of readers.
+func _collect_flag_readers() -> Dictionary:
+	var readers := {}
+	for scene_id in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		for choice_entry in entry.get("choices", []):
+			var choice: Dictionary = choice_entry
+			_note_flag_read(String(choice.get("condition", "")),
+				"%s 的选项「%s」" % [scene_id, String(choice.get("text", ""))], readers)
+		var variants: Dictionary = entry.get("variants", {})
+		for variant_key in variants:
+			_note_flag_read(String((variants[variant_key] as Dictionary).get("condition", "")),
+				"%s 的回照变体 '%s'" % [scene_id, variant_key], readers)
+	for ending_entry in GameManager.endings_data:
+		var ending: Dictionary = ending_entry
+		var eid := String(ending.get("id", ""))
+		for list_key in FLAG_CONDITION_KEYS:
+			for flag in (ending.get("conditions", {}) as Dictionary).get(list_key, []):
+				readers[String(flag)] = "结局 '%s' 的 %s" % [eid, list_key]
+	return readers
+
+
+func _note_flag_read(condition: String, where: String, readers: Dictionary) -> void:
+	if condition == "":
+		return
+	var regex := RegEx.new()
+	regex.compile("flags\\.!?([a-z_]+)")
+	for found in regex.search_all(condition):
+		var flag := String(found.get_string(1))
+		if not readers.has(flag):
+			readers[flag] = where
+
+
+## Entry effects re-run every time a scene loads (quick load, language switch), so an effect that
+## moved a number could be farmed by pressing F9 on an echo scene. Flags only, and a variant with
+## no condition fires on every entry.
+func _check_variant_definitions(scene_id: String, entry: Dictionary) -> void:
+	var variants: Dictionary = entry.get("variants", {})
+	for variant_key in variants:
+		var variant: Dictionary = variants[variant_key]
+		var effects: Dictionary = variant.get("effects", {})
+		for key in effects:
+			expect(String(key) in SceneControllerScript.ENTRY_EFFECT_KEYS,
+				"%s variant '%s' 带了 '%s'：进场效果每次读档都会重算，只有 flags 能放这里" % [scene_id, variant_key, key])
+		expect(String(variant.get("condition", "")) != "",
+			"%s variant '%s' 没有 condition，会永远生效" % [scene_id, variant_key])
+
+
+## The graph a run actually walks. Act 7 used to sit in data/scenes with nothing pointing at it
+## and the game still "worked" - a run just ended one act early, no error anywhere. Nine
+## endings, four of them unreachable. These are the assertions that make that silent hole
+## impossible; the exhaustive "is this ending really winnable" answer stays in
+## tools/reachability.py, which enumerates every path.
+func _test_narrative_reachability() -> void:
+	var data: Dictionary = GameManager.scenes_data
+	var sentinel := SceneControllerScript.ENDING_SENTINEL
+	var grants := _collect_flag_grants()
+	var epilogues := {}
+
+	for ending_entry in GameManager.endings_data:
+		var ending: Dictionary = ending_entry
+		var eid := String(ending.get("id", ""))
+		var conditions: Dictionary = ending.get("conditions", {})
+		for flag in conditions.get("flags_required", []):
+			expect(grants.has(String(flag)),
+				"结局 '%s' 需要标记 '%s'，但没有任何选择或回照变体会给出它" % [eid, flag])
+		for flag in conditions.get("flags_forbidden", []):
+			expect(grants.has(String(flag)),
+				"结局 '%s' 排除标记 '%s'，但它永远不会出现，这条排除是死代码" % [eid, flag])
+		for var_name in conditions.get("vars", {}):
+			expect(String(var_name) in STATE_VAR_NAMES, "结局 '%s' 判定未知变量 '%s'" % [eid, var_name])
+
+		var epilogue := String(ending.get("epilogue", ""))
+		if epilogue == "":
+			# death is the fail-safe card; every other ending owes the player an Act 7 scene.
+			expect(eid == "death", "结局 '%s' 没有终幕场景 epilogue" % eid)
+			continue
+		expect(data.has(epilogue), "结局 '%s' 的终幕 '%s' 不存在" % [eid, epilogue])
+		expect(not epilogues.has(epilogue), "%s 同时是 '%s' 和 '%s' 的终幕" % [epilogue, epilogues.get(epilogue, "?"), eid])
+		epilogues[epilogue] = eid
+		var tail := String((data.get(epilogue, {}) as Dictionary).get("next", sentinel))
+		expect(tail == sentinel, "终幕 %s 的 next 应为 %s，实际是 '%s'" % [epilogue, sentinel, tail])
+
+	var edges := {}
+	for scene_id in data:
+		var entry: Dictionary = data[scene_id]
+		var targets: Array = []
+		for choice_entry in entry.get("choices", []):
+			targets.append(String((choice_entry as Dictionary).get("next", "")))
+		if targets.is_empty():
+			targets.append(String(entry.get("next", "")))
+		var resolved: Array = []
+		for target in targets:
+			if target == sentinel:
+				# The sentinel means "whichever epilogue the ending judge picks".
+				resolved.append_array(epilogues.keys())
+			elif data.has(target):
+				resolved.append(target)
+		edges[scene_id] = resolved
+
+		# A gated choice can disappear; if all of them disappear the player has no way on.
+		var choices: Array = entry.get("choices", [])
+		if not choices.is_empty():
+			var ungated := 0
+			for choice_entry in choices:
+				var choice: Dictionary = choice_entry
+				if String(choice.get("condition", "")) == "":
+					ungated += 1
+				_check_choice_hint(String(scene_id), choice)
+			expect(ungated > 0, "%s 的每个选项都被 condition 挡住了，玩家会卡在这里" % scene_id)
+		_check_variant_definitions(String(scene_id), entry)
+		_check_variants_partition(String(scene_id), entry)
+		_check_condition_vocabulary(String(scene_id), entry, grants)
+
+	# Breadth-first from the opening scene over every edge the data declares.
+	var seen := {START_SCENE: true}
+	var queue: Array = [START_SCENE]
+	while not queue.is_empty():
+		for target in edges.get(String(queue.pop_front()), []):
+			if not seen.has(target):
+				seen[String(target)] = true
+				queue.append(target)
+	for scene_id in data:
+		expect(seen.has(scene_id), "场景 %s 从 %s 走不到，它是死数据" % [scene_id, START_SCENE])
+
+
+## Conditions are written by hand, so every name in one has to exist: a typo like
+## flags.trust_humen reads as "never true" and silently deletes an ending.
+func _check_condition_vocabulary(scene_id: String, entry: Dictionary, grants: Dictionary) -> void:
+	var conditions: Array = []
+	for choice_entry in entry.get("choices", []):
+		var condition := String((choice_entry as Dictionary).get("condition", ""))
+		if condition != "":
+			conditions.append(condition)
+	var variants: Dictionary = entry.get("variants", {})
+	for variant_key in variants:
+		conditions.append(String(variants[variant_key].get("condition", "")))
+
+	var flag_regex := RegEx.new()
+	flag_regex.compile("flags\\.!?([a-z_]+)")
+	var var_regex := RegEx.new()
+	var_regex.compile("vars\\.([a-z_]+)")
+	var heart_regex := RegEx.new()
+	heart_regex.compile("npc\\.heart\\s*(?:>=|<=|>|<)\\s*([0-9]+)")
+
+	for condition in conditions:
+		for found in flag_regex.search_all(condition):
+			expect(grants.has(found.get_string(1)),
+				"%s 的条件引用了从未出现的标记 'flags.%s'" % [scene_id, found.get_string(1)])
+		for found in var_regex.search_all(condition):
+			expect(found.get_string(1) in STATE_VAR_NAMES,
+				"%s 的条件引用了未知变量 'vars.%s'" % [scene_id, found.get_string(1)])
+		for found in heart_regex.search_all(condition):
+			expect(int(found.get_string(1)) in EndingJudge.HEART_THRESHOLDS,
+				"%s 用了心软阈值 %s，EndingJudge.HEART_THRESHOLDS 里没有它" % [scene_id, found.get_string(1)])
+
+
+## 回照 variants stack their extra beats, so for any state exactly one must match: overlapping
+## ranges show two blocks of text, a gap shows none. Both directions are checked at the range
+## boundaries, which is where a mistake can only ever appear.
+func _check_variants_partition(scene_id: String, entry: Dictionary) -> void:
+	var variants: Dictionary = entry.get("variants", {})
+	if variants.is_empty():
+		return
+	var ranges: Array = []
+	var flags_seen: Array = []
+	var mixed := false
+	for variant_key in variants:
+		var condition := String(variants[variant_key].get("condition", ""))
+		if condition.contains("npc.heart"):
+			if condition.contains("flags."):
+				mixed = true
+			ranges.append(_heart_range(condition))
+		elif condition.contains("flags."):
+			var bang := condition.begins_with("flags.!")
+			var flag := condition.replace("flags.!", "").replace("flags.", "")
+			flags_seen.append([flag, not bang])
+		else:
+			mixed = true
+
+	if mixed:
+		# Mixing senses per-variant is fine; only an all-one-sense set can be proven complete.
+		expect(not ranges.is_empty() or not flags_seen.is_empty(), "%s: variant 条件读不出变量" % scene_id)
+		return
+
+	if not ranges.is_empty():
+		var probes := {0: true, HEART_MAX: true}
+		for item in ranges:
+			var span: Vector2i = item
+			expect(span.x <= span.y, "%s: 变体区间 %s 是空集" % [scene_id, str(span)])
+			for probe in [span.x - 1, span.x, span.x + 1, span.y - 1, span.y, span.y + 1]:
+				if probe >= 0 and probe <= HEART_MAX:
+					probes[probe] = true
+		for probe in probes:
+			expect(_heart_hits(ranges, probe) == 1,
+				"%s: 心软 %d 命中 %d 个变体（应恰好 1 个，否则文字会叠加或缺失）" % [scene_id, probe, _heart_hits(ranges, probe)])
+	elif not flags_seen.is_empty():
+		for pair in flags_seen:
+			var complement := false
+			for other in flags_seen:
+				if other[0] == pair[0] and other[1] != pair[1]:
+					complement = true
+			expect(complement, "%s: 变体引用标记 '%s' 却没有反面变体，两种情况会叠加或缺失" % [scene_id, pair[0]])
+
+
+func _heart_range(condition: String) -> Vector2i:
+	var regex := RegEx.new()
+	regex.compile("npc\\.heart\\s*(>=|<=|>|<)\\s*([0-9]+)")
+	var lo := 0
+	var hi := HEART_MAX
+	for found in regex.search_all(condition):
+		var value := found.get_string(2).to_int()
+		match found.get_string(1):
+			">=":
+				lo = maxi(lo, value)
+			">":
+				lo = maxi(lo, value + 1)
+			"<=":
+				hi = mini(hi, value)
+			"<":
+				hi = mini(hi, value - 1)
+	return Vector2i(lo, hi)
+
+
+func _heart_hits(ranges: Array, heart: int) -> int:
+	var hits := 0
+	for item in ranges:
+		var span: Vector2i = item
+		if span.x <= heart and heart <= span.y:
+			hits += 1
+	return hits
+
+
+## The hint has to say exactly what the effects do - both directions. A number in the hint that
+## the effects never apply is a lie to the player; a number the effects apply that the hint
+## never mentions is how a +12 goes missing from the 心软 economy and nobody notices.
+func _check_choice_hint(scene_id: String, choice: Dictionary) -> void:
+	var hint := String(choice.get("hint", ""))
+	var label := String(choice.get("text", "?"))
+	var effects: Dictionary = choice.get("effects", {})
+
+	for key in effects:
+		expect(String(key) in GameManager.CHOICE_EFFECT_KEYS,
+			"%s「%s」写了未知效果键 '%s'，引擎会静默忽略它" % [scene_id, label, key])
+
+	var promised := _hint_numbers(hint, "|".join(PackedStringArray(HINT_LABELS.keys())))
+	var actual := {}
+	for name_key in effects.get("vars", {}):
+		actual[String(name_key)] = int((effects["vars"] as Dictionary)[name_key])
+	if (effects.get("npc", {}) as Dictionary).has("heart"):
+		actual["heart"] = int((effects["npc"] as Dictionary)["heart"])
+	_compare_promised(scene_id, label, "变量", promised, actual)
+
+	var promised_flags: Array = []
+	for flag in FLAG_HINT_LABELS:
+		if String(FLAG_HINT_LABELS[flag]) in hint:
+			promised_flags.append(String(flag))
+	var actual_flags: Array = []
+	for flag in effects.get("flags_add", []):
+		actual_flags.append(String(flag))
+	for flag in promised_flags:
+		expect(flag in actual_flags,
+			"%s「%s」hint 说了「%s」，effects 却没给 '%s'" % [scene_id, label, FLAG_HINT_LABELS[flag], flag])
+	for flag in actual_flags:
+		expect(flag in promised_flags,
+			"%s「%s」给了标记 '%s'，hint 却没告诉玩家（FLAG_HINT_LABELS 里是「%s」）"
+			% [scene_id, label, flag, String(FLAG_HINT_LABELS.get(flag, "（这张表还没有这一条）"))])
+
+	var id_regex := RegEx.new()
+	id_regex.compile(HINT_IDENTIFIER_RE)
+	for found in id_regex.search_all(hint):
+		expect(false, "%s「%s」hint 里出现内部标识 '%s'——玩家读到的是变量名，不是后果"
+			% [scene_id, label, found.get_string(0)])
+
+
+func _hint_numbers(text: String, labels: String) -> Dictionary:
+	var regex := RegEx.new()
+	regex.compile("(%s)\\s*([+\\-−])\\s*([0-9]+)" % labels)
+	var out := {}
+	for found in regex.search_all(text):
+		var amount := found.get_string(3).to_int()
+		if found.get_string(2) != "+":
+			amount = -amount
+		var key := found.get_string(1)
+		out[String(HINT_LABELS.get(key, key))] = amount
+	return out
+
+
+func _compare_promised(scene_id: String, label: String, what: String, promised: Dictionary, actual: Dictionary) -> void:
+	for key in promised:
+		expect(int(actual.get(key, 0)) == int(promised[key]),
+			"%s「%s」hint 说 %s %s %+d，实际 %+d" % [scene_id, label, what, key, promised[key], actual.get(key, 0)])
+	for key in actual:
+		expect(promised.has(key), "%s「%s」实际改了 %s %s %+d，hint 没提" % [scene_id, label, what, key, actual[key]])
+
+
+# --------------------------------------------------------------------------- narrative promises
+
+## The dead-flag half of the promise problem: the data hands the player a flag and nothing ever
+## asks for it, so the story never changes because of what they chose. s4_03 said 「信任线关闭」
+## for versions while no condition or ending read fear_human, and s6_03 set ignored the same way.
+## _check_condition_vocabulary covers the opposite direction (a condition naming a flag nothing
+## grants); only both together make the flag set mean something.
+func _test_flag_lifecycle() -> void:
+	var readers := _collect_flag_readers()
+	var grants := _collect_flag_grants()
+	for flag in grants:
+		expect(readers.has(String(flag)),
+			"标记 '%s' 由%s给出，但没有任何条件或结局读它，玩家按了等于没按" % [flag, grants[flag]])
+
+
+## Act 7 used to read the ending card out loud and then show the same sentences again on the
+## ending screen: every one of the eight epilogues was the cat_text split into its sentences.
+## The epilogue owes the player the scene the card only summarises.
+func _test_epilogue_distinct() -> void:
+	for ending_entry in GameManager.endings_data:
+		var ending: Dictionary = ending_entry
+		var eid := String(ending.get("id", ""))
+		var epilogue := String(ending.get("epilogue", ""))
+		if epilogue == "" or not GameManager.scenes_data.has(epilogue):
+			continue
+		var lines: Array = []
+		var entry: Dictionary = GameManager.scenes_data[epilogue]
+		lines.append_array(entry.get("beats", []) as Array)
+		var variants: Dictionary = entry.get("variants", {})
+		for variant_key in variants:
+			lines.append_array((variants[variant_key] as Dictionary).get("beats", []) as Array)
+		for field in CARD_TEXT_FIELDS:
+			var card := String(ending.get(field, ""))
+			for line in lines:
+				var run := _longest_shared_run(String(line), card)
+				expect(run.length() < MAX_SHARED_RUN_WITH_CARD,
+					"终幕 %s 的「%s」抄了结局 '%s' 的 %s：「%s」" % [epilogue, line, eid, field, run])
+
+
+## The promise problem is not only about flags: a data field nobody reads is the same defect with
+## a longer fuse. `bg` carried 23 values across 34 scenes for twenty versions while no view touched
+## it, and `cg` named nine ending images that were never drawn - both looked like planned work.
+## A key may live in the data only if the view that owns it lists it in CONSUMED_KEYS.
+func _test_field_consumers() -> void:
+	var scene_keys := {}
+	for entry_value in GameManager.scenes_data.values():
+		var entry: Dictionary = entry_value
+		for key in entry:
+			scene_keys[key] = true
+		for choice in entry.get("choices", []):
+			for key in (choice as Dictionary):
+				scene_keys[key] = true
+		var variants: Dictionary = entry.get("variants", {})
+		for variant_key in variants:
+			for key in (variants[variant_key] as Dictionary):
+				scene_keys[key] = true
+	for key in scene_keys:
+		expect(String(key) in SceneControllerScript.CONSUMED_KEYS,
+			"场景数据里的 '%s' 没有任何视图消费它——接上它，或者把它从数据里删掉" % String(key))
+
+	var ending_keys := {}
+	for ending_value in GameManager.endings_data:
+		for key in (ending_value as Dictionary):
+			ending_keys[key] = true
+	for key in ending_keys:
+		expect(String(key) in EndingSceneController.CONSUMED_KEYS,
+			"结局数据里的 '%s' 没有任何视图消费它——接上它，或者把它从数据里删掉" % String(key))
+
+	# bg is only "consumed" if the mapping the gate trusts is the one the view actually calls.
+	expect(SceneControllerScript.background_path("alley_night")
+		== SceneControllerScript.BACKGROUND_DIR + "alley_night.png",
+		"background_path() 不再把 bg 映射到背景目录，视图与门禁已经各说各话")
+	for bad in ["", "..", "../endings", "a/b", "a\\b"]:
+		expect(SceneControllerScript.background_path(String(bad)) == "",
+			"background_path('%s') 没有拒绝，res:// 路径可以被数据文件拼走" % String(bad))
+
+
+## `pose` is only a direction if three things line up: every cat-camera scene declares one, no echo
+## scene carries one (she is not in those shots), and each declared name is a file that exists.
+## The last pair matters most: cat_sprite_path() returns "" for an unknown name and set_cat_sprite()
+## hides the node for a missing file, so a typo makes 小白 vanish without a single error line.
+func _test_cat_poses() -> void:
+	var declared := {}
+	for scene_id in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		var cam := String(entry.get("cam", "cat"))
+		var pose := String(entry.get("pose", ""))
+		if cam == "cat":
+			expect(pose != "", "%s: cat 视角却没有 pose——没有默认朝向，漏了就等于没接素材" % String(scene_id))
+			expect(pose in SceneControllerScript.CAT_POSES,
+				"%s: pose '%s' 不在 %s 里，小白会整个消失"
+				% [String(scene_id), pose, ", ".join(SceneControllerScript.CAT_POSES)])
+			declared[pose] = true
+		else:
+			expect(not entry.has("pose"),
+				"%s: 回照视角（cam=%s）不该有 pose，小白不参与这些画面" % [String(scene_id), cam])
+	for pose in SceneControllerScript.CAT_POSES:
+		var path := SceneControllerScript.cat_sprite_path(String(pose))
+		expect(path != "" and ResourceLoader.exists(path),
+			"CAT_POSES 里的 '%s' 映射到 %s，但那个文件不存在" % [String(pose), path])
+		if not declared.has(String(pose)):
+			print("NOTE  pose '%s' 已就位但还没有场景用到" % String(pose))
+	expect(SceneControllerScript.cat_sprite_path("front")
+		== SceneControllerScript.CAT_SPRITE_DIR + "xiaobai_front.png",
+		"cat_sprite_path() 不再映射到 xiaobai_ 素材目录，视图与门禁已经各说各话")
+	for bad in ["", "Front", "../endings", "front/../back", "back.png"]:
+		expect(SceneControllerScript.cat_sprite_path(String(bad)) == "",
+			"cat_sprite_path('%s') 没有拒绝" % String(bad))
+
+
+## Longest contiguous run the two strings share. Beats and cards are single sentences, so the
+## quadratic walk costs nothing and stays exact where a hash or a similarity ratio would guess.
+func _longest_shared_run(text: String, other: String) -> String:
+	var best := ""
+	for i in text.length():
+		var length := best.length() + 1
+		while i + length <= text.length():
+			# A longer run starting here would contain this one, so a miss ends the row: no
+			# prefix that is absent from the card can grow into one that is present.
+			if not other.contains(text.substr(i, length)):
+				break
+			best = text.substr(i, length)
+			length += 1
+	return best
+
+
+# ------------------------------------------------------------------------------ panels
+
+func _test_main_menu() -> void:
+	var menu = await _instantiate("res://scenes/main_menu.tscn")
+	if menu == null:
+		return
+
+	var title := menu.get_node_or_null("TitleLabel") as Control
+	var list := menu.get_node_or_null("VBox") as Control
+	expect(title != null and list != null, "main_menu missing TitleLabel or VBox")
+	if title != null and list != null:
+		var buttons := Rect2()
+		var first := true
+		for child in list.get_children():
+			var child_rect := (child as Control).get_global_rect()
+			buttons = child_rect if first else buttons.merge(child_rect)
+			first = false
+		expect(not first, "main_menu button list is empty")
+		expect(not title.get_global_rect().intersects(buttons.grow(1.0)),
+			"main_menu title %s overlaps buttons %s" % [str(title.get_global_rect()), str(buttons)])
+		# Everything must stay inside the base canvas, which is the render target
+		# under the `viewport` stretch mode.
+		expect(buttons.end.y <= float(BASE_SIZE.y), "main_menu buttons run past the %dpx base height (%s)" % [BASE_SIZE.y, str(buttons)])
+		expect(buttons.end.x <= float(BASE_SIZE.x), "main_menu buttons run past the %dpx base width (%s)" % [BASE_SIZE.x, str(buttons)])
+		# Five entries: new game, load, gallery, settings, quit.
+		expect(list.get_child_count() == 5, "main_menu offers %d choices, expected 5" % list.get_child_count())
+		for child in list.get_children():
+			expect(String((child as Button).text) != "", "a main-menu button is unlabeled")
+
+	_check_fonts(menu, "main_menu")
+	await _release(menu)
+
+
+func _test_template_scene() -> void:
+	var scene = await _instantiate("res://scenes/act1/s1_01.tscn")
+	if scene == null:
+		return
+
+	for node_path in ["DialoguePanel", "DialoguePanel/SpeakerName", "DialoguePanel/DialogueText",
+			"ChoicePanel/ChoiceList", "EchoOverlay", "EchoLabel", "VisualLabel", "DayTimeLabel",
+			"StatusPanel", "ToastLabel"]:
+		expect(scene.get_node_or_null(node_path) != null, "scene s1_01 missing node %s" % node_path)
+
+	var dialogue := scene.get_node_or_null("DialoguePanel/DialogueText") as RichTextLabel
+	if dialogue != null:
+		expect(not dialogue.fit_content,
+			"DialogueText uses fit_content, which collapses its height to 0 while text animates")
+		expect(dialogue.text.length() > 0, "DialogueText renders no text on scene load")
+
+	var toast := scene.get_node_or_null("ToastLabel") as Label
+	if toast != null:
+		# Invisible until GameManager.toast() writes it; a visible empty label is a layout bug.
+		expect(toast.modulate.a == 0.0, "ToastLabel starts visible (alpha %s)" % str(toast.modulate.a))
+
+	var status := scene.get_node_or_null("StatusPanel") as Control
+	if status != null:
+		expect(status.visible, "StatusPanel is hidden")
+		expect(_count_labels(status) >= 5, "StatusPanel shows %d values, expected 5" % _count_labels(status))
+
+	var day := scene.get_node_or_null("DayTimeLabel") as Label
+	if day != null:
+		expect(day.text.contains("第"), "DayTimeLabel shows '%s'" % day.text)
+
+	var visual := scene.get_node_or_null("VisualLabel") as Control
+	if visual != null:
+		expect(visual.visible, "VisualLabel is hidden even though s1_01 defines a visual")
+		expect(visual.text != "", "VisualLabel is empty but s1_01.json defines 'visual'")
+
+	# s1_01 is cam=cat with pose=front and the art ships in the repo, so 小白 has to be on screen.
+	# "node exists but stays hidden" is precisely how an unknown pose, a missing file or a cam
+	# mismatch fails, and nothing else in the harness would notice.
+	var cat := scene.get_node_or_null("CatSprite") as TextureRect
+	if cat != null:
+		expect(cat.texture != null,
+			"CatSprite 没有贴图：pose 'front' 没映射到 assets/sprites/xiaobai 里的文件")
+		expect(cat.visible, "CatSprite 是隐藏的，s1_01 是 cat 视角且素材在仓库里")
+	else:
+		expect(false, "模板里没有 CatSprite 节点")
+
+	_check_layout_boxes(scene, "s1_01")
+	_check_fonts(scene, "s1_01")
+	await _release(scene)
+
+
+## Text over a translucent background shows whatever was drawn behind it - that is the complaint
+## v1.8 fixed for the choice list by hiding the placeholder. The fix belongs to the panels, not to
+## the art, so every background a player reads text on has to be opaque in the first place.
+##
+## Walked from the instantiated scenes rather than the .tscn text, because a node can also be
+## faded by a script; and the layout source is the template plus the five hand-maintained panels,
+## so the 34 generated scenes are covered by the template.
+func _test_panel_opacity() -> void:
+	var sample := GameManager.scene_path(START_SCENE)
+	for path in [sample, "res://scenes/main_menu.tscn", "res://scenes/ending.tscn",
+			PAUSE_PANEL, SETTINGS_PANEL, SAVE_PANEL, GALLERY_PANEL]:
+		var panel = await _instantiate(path)
+		if panel == null:
+			continue
+		for node in _flatten(panel):
+			var rect := node as ColorRect
+			if rect == null:
+				continue
+			var label := "%s/%s" % [path, String(rect.name)]
+			if String(rect.name) in WASH_NODES:
+				# The 回照 wash is the one deliberate exception: its job is to tint the picture
+				# behind it, so opaque would hide exactly what it is annotating.
+				expect(rect.color.a > 0.0 and rect.color.a < 1.0,
+					"%s is an echo wash but its alpha is %s" % [label, str(rect.color.a)])
+				continue
+			expect(rect.color.a == 1.0,
+				"%s is a panel background but its alpha is %s - whatever is behind it shows through"
+				% [label, str(rect.color.a)])
+		await _release(panel)
+
+	# SceneController overwrites the template's colour at runtime, so the table is what the
+	# player actually sees; a 1.0 there would turn every 回照 into a blank screen.
+	for cam in SceneControllerScript.ECHO_OVERLAY_COLORS:
+		var alpha: float = float((SceneControllerScript.ECHO_OVERLAY_COLORS[cam] as Color).a)
+		expect(alpha > 0.0 and alpha < 1.0,
+			"ECHO_OVERLAY_COLORS['%s'] alpha %s is not a wash over the scene" % [cam, str(alpha)])
+
+
+## The font budget is the part a static layout cannot prove: the same panel must hold 4
+## choices and 3 dialogue lines at every 字号 step.
+## The dialogue column is half the canvas since the choices moved beside it, so the old floor
+## ("one line holds 20 glyphs") can no longer hold at 48px: 20 glyphs need 1016px of box, and
+## that would leave the choice column 248px, narrower than any option in the script. The two
+## floors are mutually exclusive in one band, so what actually matters gets asserted instead:
+## a line must stay long enough to read as prose, and the longest beat in the whole game must
+## fit in the box at every 字号档. Adding a long line now fails here instead of clipping on screen.
+const MIN_LINE_GLYPHS := 10
+
+
+func _test_font_capacity() -> void:
+	var longest := 0
+	for entry in GameManager.scenes_data.values():
+		var scene: Dictionary = entry
+		for line in scene.get("beats", []) as Array:
+			longest = maxi(longest, String(line).length())
+		for variant in (scene.get("variants", {}) as Dictionary).values():
+			for line in (variant as Dictionary).get("beats", []) as Array:
+				longest = maxi(longest, String(line).length())
+
+	for step in SettingsManager.FONT_STEPS:
+		SettingsManager.set_value("font_size", step)
+		var scene = await _instantiate("res://scenes/act1/s1_01.tscn")
+		if scene == null:
+			continue
+		var body := SettingsManager.font_px("body")
+		var dialogue := scene.get_node_or_null("DialoguePanel/DialogueText") as RichTextLabel
+		if dialogue != null:
+			var box := dialogue.get_global_rect()
+			var per_line := int(box.size.x / body)
+			var lines := int(box.size.y / body)
+			expect(per_line >= MIN_LINE_GLYPHS,
+				"%s: 一行只放得下 %d 个 %dpx 正文，已经不像横排散文" % [step, per_line, body])
+			expect(longest <= per_line * lines,
+				"%s: 全剧本最长台词 %d 字要超出对白框容量（%d 字/行 × %d 行 = %d）"
+				% [step, longest, per_line, lines, per_line * lines])
+		_check_choice_capacity(scene, step)
+		_check_status_capacity(scene, step)
+		await _release(scene)
+	SettingsManager.set_value("font_size", "normal")
+
+
+## A browser gives Godot no system fonts, so the Web build draws a tofu box for every glyph the
+## bundled font cannot render - quietly, with no engine warning. Desktop has been hiding that same
+## hole behind the macOS fallback since v1.0, which is why nothing looked wrong until the game was
+## put online. This is the check that makes the hole visible on both.
+##
+## Scene `visual` values are exempted by where they live, not by a character list: they are art
+## placeholders, and the day a real sprite replaces the emoji the exemption has nothing left to
+## cover. Move an emoji into a beat or a choice and it becomes mandatory on the same commit.
+func _test_font_coverage() -> void:
+	var path := String(ProjectSettings.get_setting("gui/theme/custom_font", ""))
+	expect(path != "", "gui/theme/custom_font is empty - the Web build has no system font to fall back on")
+	if path == "":
+		return
+	expect(ResourceLoader.exists(path),
+		"gui/theme/custom_font points at %s, which is not an imported resource" % path)
+	var font := FontCoverage.font_from_path(path)
+	if font == null:
+		expect(false, "no readable font bytes at %s" % path)
+		return
+
+	var cps := FontCoverage.collect()
+	var result := FontCoverage.missing(font, cps)
+	var text: PackedStringArray = result["text"]
+	var visual: PackedStringArray = result["visual"]
+	expect(text.is_empty(),
+		"bundled font %s cannot draw %d glyphs the player reads: %s" % [path, text.size(), "".join(text)])
+	if not visual.is_empty():
+		print("NOTE   visual placeholders the font cannot draw (art pending): ", "".join(visual))
+
+
+## The bundled pixel font must be rasterised as 1-bit blocks, not as a grayscale outline.
+## Godot's dynamic-font importer defaults a fresh import to grayscale anti-aliasing, and a
+## reimport quietly writes those defaults back over the hand-edited `.import` params - the
+## result is pixel text with grey halos, which reads as "the art got worse" rather than as a
+## bug. Measured on a real render: AA on leaves 1.32% half-lit edge pixels, AA off leaves 0%
+## with the same glyph coverage, and the advance widths do not change, so no layout moves.
+func _test_font_raster() -> void:
+	var path := String(ProjectSettings.get_setting("gui/theme/custom_font", ""))
+	if path == "":
+		return
+	var font := load(path) as Font
+	if font == null:
+		expect(false, "%s does not load as a Font, so its rasteriser settings cannot be read" % path)
+		return
+	expect(font.antialiasing == TextServer.FONT_ANTIALIASING_NONE,
+		"%s rasterises with antialiasing=%d; a pixel font needs NONE (%d)"
+		% [path, font.antialiasing, TextServer.FONT_ANTIALIASING_NONE])
+	expect(font.subpixel_positioning == TextServer.SUBPIXEL_POSITIONING_DISABLED,
+		"%s uses subpixel positioning=%d; fractional glyph offsets split the pixel grid"
+		% [path, font.subpixel_positioning])
+	# NORMAL hinting moves horizontal metrics too, which makes a fixed-grid font's columns drift.
+	expect(font.hinting == TextServer.HINTING_NONE or font.hinting == TextServer.HINTING_LIGHT,
+		"%s hinting=%d; NORMAL would change the advance width of a monospaced pixel font"
+		% [path, font.hinting])
+
+
+## The worst case in the data is the scene with the most choices and the longest option text -
+## if the panel fits that one, every scene fits.
+func _check_choice_capacity(scene: Node, label: String) -> void:
+	var most := 0
+	var widest := 0
+	for entry in GameManager.scenes_data.values():
+		var choices: Array = entry.get("choices", [])
+		most = maxi(most, choices.size())
+		for choice in choices:
+			widest = maxi(widest, String(choice.get("text", "")).length())
+
+	var panel := scene.get_node_or_null("ChoicePanel") as Control
+	var list := scene.get_node_or_null("ChoicePanel/ChoiceList") as VBoxContainer
+	if panel == null or list == null:
+		expect(false, "%s: scene has no ChoicePanel/ChoiceList to measure" % label)
+		return
+
+	var px := SettingsManager.font_px("button")
+	var button_size: Vector2 = SceneControllerScript.choice_button_size(px)
+	var separation: int = list.get_theme_constant("separation")
+	var needed: float = most * button_size.y + maxi(most - 1, 0) * separation
+	# The template box carries the worst case (four options) and _show_choices() shrinks it to
+	# what was actually built, so there is no slack to subtract any more: 248 has to hold 248.
+	var room: float = panel.get_global_rect().size.y
+	expect(needed <= room, "%s: %d choices need %.0fpx but ChoicePanel offers %.0fpx at %dpx" % [label, most, needed, room, px])
+
+	# CJK glyphs are roughly square, so a glyph count is a safe width floor to check against.
+	expect(float(widest * px) <= button_size.x,
+		"%s: longest choice (%d glyphs at %dpx) overflows the %s-wide button" % [label, widest, px, str(button_size.x)])
+
+
+func _check_status_capacity(scene: Node, label: String) -> void:
+	var panel := scene.get_node_or_null("StatusPanel") as Control
+	if panel == null:
+		return
+	# The panel pins its own minimum to StatusUI.PANEL_SIZE, so its combined minimum always equals
+	# the box it is given - the number that can overflow is the grid inside it.
+	if not panel.has_method("grid_minimum_size"):
+		expect(false, "%s: StatusPanel has no grid_minimum_size(), so the HUD fit is unmeasurable" % label)
+		return
+	var need: Vector2 = panel.grid_minimum_size()
+	expect(need.x <= panel.size.x + 0.5 and need.y <= panel.size.y + 0.5,
+		"%s: the HUD grid needs %s but StatusPanel is %s at this font step" % [label, str(need), str(panel.size)])
+
+
+## Vertical bands of the template, in reading order. Overlaps here are what the player sees
+## as "the text is behind the bars".
+func _check_layout_boxes(scene: Node, label: String) -> void:
+	var rects := {}
+	for node_name in ["StatusPanel", "DayTimeLabel", "EchoLabel", "VisualLabel", "CatSprite",
+			"DialoguePanel", "ChoicePanel", "ToastLabel"]:
+		var control := scene.get_node_or_null(node_name) as Control
+		if control == null:
+			continue
+		var rect := control.get_global_rect()
+		rects[node_name] = rect
+		expect(rect.position.x >= 0.0 and rect.position.y >= 0.0
+			and rect.end.x <= float(BASE_SIZE.x) and rect.end.y <= float(BASE_SIZE.y),
+			"%s: %s escapes the base resolution (%s)" % [label, node_name, str(rect)])
+
+	var dialogue: Rect2 = rects.get("DialoguePanel", Rect2())
+	var status: Rect2 = rects.get("StatusPanel", Rect2())
+	var day_time: Rect2 = rects.get("DayTimeLabel", Rect2())
+	var echo: Rect2 = rects.get("EchoLabel", Rect2())
+	var choices: Rect2 = rects.get("ChoicePanel", Rect2())
+	var toast: Rect2 = rects.get("ToastLabel", Rect2())
+	# An empty Rect2() has no area, so `intersects` stays false for absent nodes.
+	expect(not status.intersects(dialogue), "%s: StatusPanel overlaps DialoguePanel" % label)
+	expect(not status.intersects(choices), "%s: StatusPanel overlaps ChoicePanel" % label)
+	expect(not status.intersects(day_time), "%s: StatusPanel overlaps DayTimeLabel" % label)
+	expect(not status.intersects(toast), "%s: StatusPanel overlaps ToastLabel" % label)
+	expect(not day_time.intersects(dialogue), "%s: DayTimeLabel overlaps DialoguePanel" % label)
+	expect(not day_time.intersects(echo), "%s: DayTimeLabel overlaps EchoLabel" % label)
+	expect(not echo.intersects(toast), "%s: EchoLabel overlaps ToastLabel" % label)
+	expect(not toast.intersects(dialogue), "%s: ToastLabel overlaps DialoguePanel" % label)
+	expect(not choices.intersects(dialogue.grow(-2.0)), "%s: ChoicePanel overlaps DialoguePanel" % label)
+	if choices.size.x > 0.0 and dialogue.size.x > 0.0:
+		# Two columns of one band: the dialogue keeps the left half, the decisions the right half,
+		# both sitting on the same bottom margin one base margin apart. The eye moves right, not
+		# up and over the centred illustration, which is what the old stacked layout cost.
+		expect(is_equal_approx(choices.position.x - dialogue.end.x, 16.0),
+			"%s: the columns are %.1fpx apart (dialogue ends %.1f, choices start %.1f); one 16px margin is the layout"
+			% [label, choices.position.x - dialogue.end.x, dialogue.end.x, choices.position.x])
+		expect(choices.get_center().x > float(BASE_SIZE.x) * 0.5,
+			"%s: ChoicePanel is centred at x=%.1f, left of the canvas middle (%.1f) - the list should sit on the right"
+			% [label, choices.get_center().x, float(BASE_SIZE.x) * 0.5])
+		expect(is_equal_approx(choices.end.y, dialogue.end.y),
+			"%s: ChoicePanel ends at y=%.1f but DialoguePanel ends at %.1f - the band has one bottom"
+			% [label, choices.end.y, dialogue.end.y])
+		# Four options fill the band exactly; anything taller would push into the HUD above it.
+		expect(choices.position.y >= dialogue.position.y - 0.5,
+			"%s: ChoicePanel starts at y=%.1f, above the dialogue band at %.1f - the worst case escapes it"
+			% [label, choices.position.y, dialogue.position.y])
+		# A short list still hangs off the bottom of its box, not the middle of the canvas.
+		var list := scene.get_node_or_null("ChoicePanel/ChoiceList") as VBoxContainer
+		if list != null:
+			expect(list.alignment == VBoxContainer.ALIGNMENT_END,
+				"%s: ChoiceList alignment=%d, so a short list is not bottom-anchored" % [label, list.alignment])
+
+	# 小白 stands in the left half of the illustration band at the size the author approved
+	# (64×64 art ×3 = 192). Two things undo that silently: the rect drifting out of the band into the
+	# text columns, and the box drifting off ×3, which is what keeps her art modules one screen pixel
+	# wide each under fractional content scale.
+	var cat: Rect2 = rects.get("CatSprite", Rect2())
+	var visual: Rect2 = rects.get("VisualLabel", Rect2())
+	if cat.size.x > 0.0:
+		expect(is_equal_approx(cat.size.x, 192.0) and is_equal_approx(cat.size.y, 192.0),
+			"%s: CatSprite 是 %.0fx%.0f，作者定的显示尺寸是 192（64×64 素材 ×3）" % [label, cat.size.x, cat.size.y])
+		expect(cat.get_center().x < float(BASE_SIZE.x) * 0.5,
+			"%s: CatSprite 中心 x=%.1f 过了画布中线 %.1f——小白会挤进 emoji 占位图那一半"
+			% [label, cat.get_center().x, float(BASE_SIZE.x) * 0.5])
+		if visual.size.y > 0.0:
+			expect(cat.position.y >= visual.position.y - 0.5 and cat.end.y <= visual.end.y + 0.5,
+				"%s: CatSprite 占 y %.1f..%.1f，插画带是 %.1f..%.1f——出带就压到 HUD 或对白框"
+				% [label, cat.position.y, cat.end.y, visual.position.y, visual.end.y])
+		expect(not cat.intersects(dialogue.grow(-2.0)), "%s: CatSprite 压住 DialoguePanel" % label)
+		expect(not cat.intersects(choices.grow(-2.0)), "%s: CatSprite 压住 ChoicePanel" % label)
+
+
+func _test_settings_panel() -> void:
+	var panel = await _instantiate(SETTINGS_PANEL)
+	if panel == null:
+		return
+	var tabs := panel.get_node_or_null("TabRow") as HBoxContainer
+	var rows := panel.get_node_or_null("RowBox") as VBoxContainer
+	expect(tabs != null and rows != null, "settings panel has no TabRow or RowBox")
+	if tabs == null or rows == null:
+		await _release(panel)
+		return
+
+	# 显示 / 音频 / 游戏 / 按键
+	expect(tabs.get_child_count() == 4, "settings has %d tabs, expected 4" % tabs.get_child_count())
+	# FocusNav.chain() sets these by name, and the Godot 3 spelling ("neighbour") only fails at
+	# runtime - so read the property back instead of trusting the call.
+	if tabs.get_child_count() >= 2:
+		var first := tabs.get_child(0) as Control
+		var second := tabs.get_child(1) as Control
+		expect(first.focus_neighbor_right == second.get_path(),
+			"settings tabs are not chained for arrow-key navigation")
+	for band in ["TitleLabel", "TabRow", "RowBox", "ActionRow", "StatusLabel", "HintLabel"]:
+		var control := panel.get_node_or_null(band) as Control
+		if control == null:
+			expect(false, "settings panel is missing %s" % band)
+			continue
+		var rect := control.get_global_rect()
+		expect(rect.position.x >= 0.0 and rect.end.x <= float(BASE_SIZE.x)
+			and rect.position.y >= 0.0 and rect.end.y <= float(BASE_SIZE.y),
+			"settings: %s escapes the base resolution (%s)" % [band, str(rect)])
+
+	# Every tab must build rows that still fit the panel, at both locales.
+	for lc in SettingsManager.LANGUAGES:
+		SettingsManager.set_value("language", lc)
+		for i in tabs.get_child_count():
+			(tabs.get_child(i) as Button).pressed.emit()
+			await get_tree().process_frame
+			var need := rows.get_combined_minimum_size()
+			expect(need.y <= rows.size.y + 0.5,
+				"settings %s tab %d needs %.0fpx of %d rows but RowBox has %.0fpx"
+				% [lc, i, need.y, rows.get_child_count(), rows.size.y])
+			expect(_widest_child(rows) <= rows.size.x + 0.5,
+				"settings %s tab %d has a %.0fpx row in a %.0fpx column" % [lc, i, _widest_child(rows), rows.size.x])
+			var labelled := 0
+			for row in rows.get_children():
+				if row.get_child_count() >= 2:
+					labelled += 1
+					expect(String((row.get_child(0) as Label).text) != "",
+						"settings %s tab %d row %d lost its label" % [lc, i, labelled])
+			expect(labelled >= 2, "settings %s tab %d shows only %d rows" % [lc, i, labelled])
+	SettingsManager.set_value("language", "zh")
+	_check_fonts(panel, "settings")
+	await _release(panel)
+
+
+func _widest_child(container: Container) -> float:
+	var widest := 0.0
+	for child in container.get_children():
+		widest = maxf(widest, (child as Control).get_combined_minimum_size().x)
+	return widest
+
+
+func _test_pause_panel() -> void:
+	var panel = await _instantiate(PAUSE_PANEL)
+	if panel == null:
+		return
+	var box := panel.get_node_or_null("VBox") as VBoxContainer
+	expect(box != null, "pause menu has no VBox")
+	if box != null:
+		# 返回游戏 / 存档 / 读档 / 回到上一个选择 / 设置 / 返回主界面。最后一项是
+		# docs/游戏档案 承诺的「回到上一个选择」，少了它选择点快照就只是白写。
+		expect(box.get_child_count() == PauseMenuUI.BUTTON_NAMES.size(),
+			"the pause menu has %d entries, the script expects %d" % [box.get_child_count(), PauseMenuUI.BUTTON_NAMES.size()])
+		for i in box.get_child_count():
+			var button := box.get_child(i) as Button
+			expect(button != null and String(button.name) == PauseMenuUI.BUTTON_NAMES[i],
+				"pause entry %d is named '%s', the script binds '%s'"
+				% [i, String(box.get_child(i).name), PauseMenuUI.BUTTON_NAMES[i]])
+			expect(button != null and String(button.text) != "", "a pause entry is not a labelled button")
+			expect(button.get_global_rect().end.y <= float(BASE_SIZE.y),
+				"pause entry '%s' runs off the canvas (%s)" % [button.text, str(button.get_global_rect())])
+		var need := box.get_combined_minimum_size()
+		expect(need.y <= box.size.y + 0.5, "the pause list needs %.0fpx but has %.0fpx" % [need.y, box.size.y])
+		# 6 个按钮加高之后，列表会顶到「第 N 天 · 第 N 幕」那一行：真窗口截图里就是被
+		# 返回游戏按钮压住的。只量「不出画布」抓不到这种重叠，必须两两比对矩形。
+		for pair in [["TitleLabel", "MetaLabel"], ["MetaLabel", "VBox"], ["VBox", "HintLabel"]]:
+			var a := panel.get_node_or_null(String(pair[0])) as Control
+			var b := panel.get_node_or_null(String(pair[1])) as Control
+			expect(a != null and b != null, "pause menu is missing %s or %s" % [pair[0], pair[1]])
+			if a != null and b != null:
+				var ra: Rect2 = a.get_global_rect()
+				var rb: Rect2 = b.get_global_rect()
+				expect(not ra.intersects(rb),
+					"'%s' overlaps '%s' (%s vs %s)" % [pair[0], pair[1], str(ra), str(rb)])
+	_check_fonts(panel, "pause_menu")
+	await _release(panel)
+
+
+func _test_save_panel() -> void:
+	var load_panel = await _instantiate(SAVE_PANEL)
+	if load_panel == null:
+		return
+	(load_panel as SaveLoadUI).mode = "load"
+	(load_panel as SaveLoadUI).rebuild()
+	await get_tree().process_frame
+	var rows := load_panel.get_node_or_null("RowBox") as VBoxContainer
+	expect(rows != null, "save panel has no RowBox")
+	if rows != null:
+		# 5 slots + the autosave row, and one 删除 button per real slot.
+		expect(rows.get_child_count() == StateManager.MAX_SAVE_SLOTS + 1,
+			"the load list shows %d rows" % rows.get_child_count())
+		var buttons := 0
+		for row in rows.get_children():
+			buttons += row.get_child_count()
+			expect((row as Control).get_global_rect().end.x <= float(BASE_SIZE.x),
+				"a save row runs off the canvas (%s)" % str(row.get_global_rect()))
+		expect(buttons == StateManager.MAX_SAVE_SLOTS * 2 + 1,
+			"the load list built %d buttons, expected %d" % [buttons, StateManager.MAX_SAVE_SLOTS * 2 + 1])
+	_check_fonts(load_panel, "save_load")
+	await _release(load_panel)
+
+
+# ------------------------------------------------------------------------ overlay stack
+
+## The pause menu, settings and save list are Controls inside the live scene, not
+## CanvasLayers, and only the topmost one may answer to Esc. A stale depth counter makes the
+## next scene deaf to the advance key, so this counts every transition.
+func _test_overlay_stack() -> void:
+	expect(GameManager.ui_overlay_depth == 0, "%d overlays were left open by an earlier test" % GameManager.ui_overlay_depth)
+	var pause := GameManager.open_overlay(PAUSE_PANEL)
+	expect(pause != null, "the pause menu could not be opened as an overlay")
+	if pause == null:
+		return
+	expect(GameManager.ui_overlay_depth == 1, "depth is %d after one overlay" % GameManager.ui_overlay_depth)
+	expect(GameManager.is_overlay_open(), "is_overlay_open() says nothing is open")
+	expect(GameManager.is_top_overlay(pause), "the only overlay is not the topmost")
+
+	var settings := GameManager.open_overlay(SETTINGS_PANEL)
+	expect(settings != null and GameManager.ui_overlay_depth == 2,
+		"depth is %d with settings stacked on the pause menu" % GameManager.ui_overlay_depth)
+	expect(not GameManager.is_top_overlay(pause), "Esc would close the pause menu through settings")
+
+	GameManager.close_top_overlay()
+	expect(GameManager.ui_overlay_depth == 1, "closing the top overlay left depth at %d" % GameManager.ui_overlay_depth)
+
+	# A panel freed by a scene change must drop out of the stack. The pause menu underneath is
+	# still open, so the depth has to land on 1 - staying at 2 would deafen the scene.
+	var orphan := GameManager.open_overlay(SAVE_PANEL)
+	orphan.queue_free()
+	for _i in 4:
+		await get_tree().process_frame
+	expect(GameManager.ui_overlay_depth == 1,
+		"a freed overlay still holds the depth at %d" % GameManager.ui_overlay_depth)
+	expect(GameManager.is_top_overlay(pause),
+		"after freeing the top panel the pause menu is not topmost")
+
+	GameManager.close_all_overlays()
+	expect(GameManager.ui_overlay_depth == 0 and not GameManager.is_overlay_open(),
+		"close_all_overlays() left depth at %d" % GameManager.ui_overlay_depth)
+
+
+func _test_scene_uids() -> void:
+	var seen := {}
+	for path in _collect_files("res://scenes", ["tscn"]):
+		var text := _read_file(path)
+		var start := text.find('uid="uid://')
+		if start < 0:
+			expect(false, "%s has no uid" % path)
+			continue
+		start += 6
+		var uid := text.substr(start, text.find('"', start) - start)
+		if seen.has(uid):
+			expect(false, "duplicate uid %s in %s and %s" % [uid, seen[uid], path])
+		else:
+			seen[uid] = path
+
+
+func _test_scene_references() -> void:
+	var data: Dictionary = GameManager.scenes_data
+	expect(data.size() >= 34, "only %d scenes loaded from data/scenes" % data.size())
+
+	for scene_id in data:
+		var entry: Dictionary = data[scene_id]
+		expect(entry.get("id", "") == scene_id, "%s: json id mismatch" % scene_id)
+		expect(entry.has("beats"), "%s: missing beats" % scene_id)
+		# 空 beats 不是排版问题，是内存问题：场景刚进树就自走，等于同一帧里第二次
+		# change_scene_to_file，Godot 4.4 只处理最后一次待换场景，刚实例化的那个被摘出树却
+		# 不释放（实测每漏一个约 12 个 Label、5 个 ProgressBar 留在 ObjectDB 里）。
+		expect((entry.get("beats", []) as Array).size() > 0,
+			"%s: beats 为空，进场即自走会造成同帧两次换场景" % scene_id)
+
+		var targets: Array = []
+		for choice in entry.get("choices", []):
+			expect(choice.has("text"), "%s: choice without text" % scene_id)
+			expect(choice.has("effects"), "%s: choice without effects" % scene_id)
+			targets.append(choice.get("next", ""))
+		if entry.get("choices", []).is_empty():
+			targets.append(entry.get("next", ""))
+			# A 回照 scene has no choices, so it must be able to walk on by itself.
+			expect(String(entry.get("next", "")) != "", "%s: echo scene has no next" % scene_id)
+		expect(String(entry.get("cam", "")) != "", "%s: missing cam" % scene_id)
+
+		for target in targets:
+			if target == "" or target == "ending_demo":
+				continue
+			expect(data.has(target), "%s points at unknown scene '%s'" % [scene_id, target])
+			var tscn := GameManager.scene_path(target)
+			if tscn != "":
+				expect(ResourceLoader.exists(tscn), "%s has no .tscn for '%s'" % [scene_id, target])
+
+	# The id -> path rule lives once, in GameManager.
+	expect(GameManager.scene_path("s2_03") == "res://scenes/act2/s2_03.tscn",
+		"scene_path() says '%s' for s2_03" % GameManager.scene_path("s2_03"))
+	expect(GameManager.scene_path("nonsense") == "", "a malformed id should resolve to nothing")
+
+
+func _test_ending_scene() -> void:
+	var scene = await _instantiate("res://scenes/ending.tscn")
+	if scene == null:
+		return
+	var gallery := scene.get_node_or_null("GalleryPanel/GalleryBox/GalleryList")
+	expect(gallery != null and gallery.get_child_count() == 9,
+		"ending gallery shows %d of 9 endings" % (gallery.get_child_count() if gallery else 0))
+	if gallery != null:
+		var grid := gallery as Control
+		expect(grid.get_global_rect().end.x <= float(BASE_SIZE.x),
+			"ending gallery %s runs past the %dpx base width" % [str(grid.get_global_rect()), BASE_SIZE.x])
+	_check_fonts(scene, "ending")
+	await _release(scene)
+
+
+## The 图鉴 overlay and the ending card draw their nine tiles through one shared builder, so the
+## two must agree cell for cell. A second copy that drifted - re-sorted, or reading a different
+## field, or locking on a different rule - reads as two different games to anyone who browses the
+## gallery before finishing a run, and nothing else here would notice.
+func _test_ending_gallery() -> void:
+	var overlay = await _instantiate(GALLERY_PANEL)
+	if overlay == null:
+		return
+	var cards = await _instantiate("res://scenes/ending.tscn")
+
+	var olist := overlay.get_node_or_null("GalleryPanel/GalleryBox/GalleryList") as GridContainer
+	var total := GameManager.endings_data.size()
+	expect(olist != null and olist.get_child_count() == total,
+		"gallery overlay shows %d cells, expected %d" % [olist.get_child_count() if olist else 0, total])
+	if olist == null:
+		await _release(overlay)
+		if cards != null:
+			await _release(cards)
+		return
+	expect(olist.columns == total,
+		"gallery grid wraps into %d columns instead of one row of %d" % [olist.columns, total])
+
+	var rect: Rect2 = olist.get_global_rect()
+	expect(rect.position.x >= 0.0 and rect.end.x <= float(BASE_SIZE.x),
+		"gallery overlay %s runs past the %dx%d base canvas" % [str(rect), BASE_SIZE.x, BASE_SIZE.y])
+	expect(rect.position.y >= 0.0 and rect.end.y <= float(BASE_SIZE.y),
+		"gallery overlay %s runs past the %dx%d base canvas" % [str(rect), BASE_SIZE.x, BASE_SIZE.y])
+
+	var ohead := overlay.get_node_or_null("GalleryPanel/GalleryBox/GalleryLabel") as Label
+	if ohead == null:
+		expect(false, "the gallery overlay has no progress header")
+	else:
+		expect(ohead.text != "", "the gallery overlay's progress header is empty")
+
+	if cards != null:
+		var clist := cards.get_node_or_null("GalleryPanel/GalleryBox/GalleryList") as GridContainer
+		var chead := cards.get_node_or_null("GalleryPanel/GalleryBox/GalleryLabel") as Label
+		if clist == null:
+			expect(false, "the ending card has no gallery list to compare against the overlay")
+		elif clist.get_child_count() != olist.get_child_count():
+			expect(false, "the ending card draws %d cells, the overlay %d" % [clist.get_child_count(), olist.get_child_count()])
+		else:
+			for i in olist.get_child_count():
+				var a := _gallery_cell_text(olist, i)
+				var b := _gallery_cell_text(clist, i)
+				expect(a != "", "gallery overlay cell %d draws no text at all" % i)
+				expect(a == b, "gallery cell %d reads '%s' in the overlay but '%s' on the ending card" % [i, a, b])
+		if chead != null and ohead != null:
+			expect(chead.text == ohead.text,
+				"gallery progress reads '%s' in the overlay but '%s' on the ending card" % [ohead.text, chead.text])
+		await _release(cards)
+
+	_check_fonts(overlay, "ending_gallery")
+	await _release(overlay)
+
+	# The menu has to open the scene this gate just measured, and Esc has to close only it.
+	expect(MainMenuUI.GALLERY_PATH == GALLERY_PANEL,
+		"the main menu opens %s, not the panel this gate measured (%s)" % [MainMenuUI.GALLERY_PATH, GALLERY_PANEL])
+	var opened := GameManager.open_overlay(GALLERY_PANEL)
+	expect(opened != null and GameManager.ui_overlay_depth == 1,
+		"the gallery did not open as an overlay (depth %d)" % GameManager.ui_overlay_depth)
+	expect(GameManager.is_top_overlay(opened), "the gallery is not the topmost overlay")
+	GameManager.close_top_overlay()
+	await get_tree().process_frame
+	expect(GameManager.ui_overlay_depth == 0, "closing the gallery left depth at %d" % GameManager.ui_overlay_depth)
+
+
+# ------------------------------------------------------------------------------ helpers
+
+func _instantiate(path: String) -> Node:
+	var packed := load(path) as PackedScene
+	if packed == null:
+		expect(false, "cannot load %s" % path)
+		return null
+	var node := packed.instantiate()
+	add_child(node)
+	for _i in 6:
+		await get_tree().process_frame
+	_check_control_rects(node, path)
+	return node
+
+
+## A Control whose anchor preset and offsets disagree collapses to zero width or height and
+## shows nothing - and Godot stays silent about it. Every scene the gate instantiates is swept,
+## so a hand-edited .tscn cannot ship an invisible panel.
+func _check_control_rects(scene: Node, path: String) -> void:
+	for node in _flatten(scene):
+		var control := node as Control
+		if control == null:
+			continue
+		var size := control.size
+		expect(size.x > 0.0 and size.y > 0.0,
+			"%s: %s measures %s - anchors and offsets disagree" % [path, str(control.get_path()), str(size)])
+
+
+func _gallery_cell_text(list: GridContainer, index: int) -> String:
+	var label := list.get_child(index) as Label
+	return "" if label == null else label.text
+
+
+func _release(node: Node) -> void:
+	node.queue_free()
+	for _i in 4:
+		await get_tree().process_frame
+
+
+func _check_fonts(root: Node, label: String) -> void:
+	for node in _flatten(root):
+		# Only text-drawing controls have a readable size. Containers, ColorRects and Panels all
+		# answer get_theme_font_size("font_size") with the theme default (16): harmless under the
+		# old 12px floor, 48 false alarms against the 24px one this base needs.
+		if not (node is Label or node is Button or node is RichTextLabel):
+			continue
+		var control := node as Control
+		var size := _font_size(control)
+		if size == 0:
+			continue
+		var cap := VISUAL_FONT_CAP if control.name in FONT_SIZE_EXCEPTIONS else MAX_FONT
+		expect(size >= MIN_FONT and size <= cap,
+			"%s: %s font size %d is outside %d-%d for a %dx%d base" % [label, control.name, size, MIN_FONT, cap, BASE_SIZE.x, BASE_SIZE.y])
+		expect(size % SettingsManager.FONT_GRID == 0,
+			"%s: %s font size %d is off the font's %dpx grid, so its stems come out two widths wide" % [label, control.name, size, SettingsManager.FONT_GRID])
+	_check_text_rects(root, label)
+
+
+## A Label's box grows to the font's line height, so an offset left behind by a base-resolution
+## migration does not clip the text - it pushes the ink into whatever sits under it, and the two
+## *declared* frames may still miss each other. Measure the boxes the engine ends up with, pairwise
+## inside one panel: that is how the v2.0 main menu drew its title through the subtitle.
+func _check_text_rects(root: Node, label: String) -> void:
+	var names: Array = []
+	var rects: Array = []
+	var nodes: Array = []
+	for node in _flatten(root):
+		if not (node is Label or node is Button or node is RichTextLabel):
+			continue
+		var control := node as Control
+		var rect := control.get_global_rect()
+		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+			continue
+		if _text_of(control) == "":
+			continue
+		names.append(String(control.name))
+		rects.append(rect)
+		nodes.append(control)
+	for i in names.size():
+		for j in range(i + 1, names.size()):
+			if _is_ancestor(nodes[i], nodes[j]) or _is_ancestor(nodes[j], nodes[i]):
+				continue
+			var a := rects[i] as Rect2
+			var b := rects[j] as Rect2
+			var pair := "%s: %s %s prints on top of %s %s" % [label, names[i], str(a), names[j], str(b)]
+			expect(not a.intersects(b), pair)
+
+
+func _is_ancestor(node: Node, other: Node) -> bool:
+	var parent := other.get_parent()
+	while parent != null:
+		if parent == node:
+			return true
+		parent = parent.get_parent()
+	return false
+
+
+## The text a control actually draws, whichever of the two shapes the property comes in.
+func _text_of(control: Control) -> String:
+	if control is RichTextLabel:
+		return (control as RichTextLabel).text
+	return control.get("text")
+
+
+func _font_size(control: Control) -> int:
+	if control is RichTextLabel:
+		return control.get_theme_font_size("normal_font_size") if control.has_theme_font_size("normal_font_size") else 0
+	return control.get_theme_font_size("font_size") if control.has_theme_font_size("font_size") else 0
+
+
+func _count_labels(root: Node) -> int:
+	var total := 0
+	for node in _flatten(root):
+		if node is Label:
+			total += 1
+	return total
+
+
+func _flatten(root: Node) -> Array:
+	var out: Array = [root]
+	for child in root.get_children():
+		out.append_array(_flatten(child))
+	return out
+
+
+func _write_raw(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(text)
+	file.close()
+
+
+func _read_file(path: String) -> String:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return ""
+	var text := file.get_as_text()
+	file.close()
+	return text
+
+
+func _collect_files(path: String, extensions: Array) -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if name.begins_with("."):
+			name = dir.get_next()
+			continue
+		var full := path.path_join(name)
+		if dir.current_is_dir():
+			out.append_array(_collect_files(full, extensions))
+		elif name.get_extension() in extensions:
+			out.append(full)
+		name = dir.get_next()
+	dir.list_dir_end()
+	return out

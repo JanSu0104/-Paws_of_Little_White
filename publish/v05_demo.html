@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小白：流浪猫生存物语</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'ZCOOL KuaiLe', 'Microsoft YaHei', sans-serif;
+            background: #1a1a1a;
+            color: #e0e0e0;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 800px;
+            height: 100vh;
+            max-height: 600px;
+            position: relative;
+            background: #2a2a2a;
+            border: 4px solid #444;
+            image-rendering: pixelated;
+        }
+
+        /* 场景画面 */
+        #scene-display {
+            width: 100%;
+            height: 70%;
+            position: relative;
+            overflow: hidden;
+            background: #1a1a1a;
+        }
+
+        .scene-bg {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 48px;
+            position: relative;
+        }
+
+        /* 小白场景 - 暖色边框 */
+        .cam-cat {
+            border: 4px solid #d4a574;
+        }
+
+        .cam-cat .scene-bg {
+            background: linear-gradient(180deg, #2a1f1a 0%, #1a1510 100%);
+        }
+
+        /* 回照画面 - 细白边框，无UI */
+        .cam-echo {
+            border: 2px solid #888;
+        }
+
+        .cam-echo .scene-bg {
+            background: linear-gradient(180deg, #1a1a2a 0%, #0f0f1a 100%);
+        }
+
+        /* 空镜 */
+        .cam-cutaway {
+            border: 2px solid #555;
+        }
+
+        .cam-cutaway .scene-bg {
+            background: #0a0a0a;
+        }
+
+        /* 视角标识 */
+        #view-indicator {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            font-size: 14px;
+            color: #d4a574;
+            z-index: 10;
+        }
+
+        .cam-echo #view-indicator,
+        .cam-cutaway #view-indicator {
+            display: none;
+        }
+
+        /* 画面提示 */
+        #scene-hint {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 12px;
+            color: #888;
+            z-index: 10;
+        }
+
+        /* 变量显示 */
+        #vars-display {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            font-size: 11px;
+            color: #aaa;
+            text-align: right;
+            z-index: 10;
+            display: none;
+        }
+
+        .cam-cat #vars-display {
+            display: block;
+        }
+
+        /* 对话框 */
+        #dialogue-box {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 30%;
+            background: rgba(0, 0, 0, 0.9);
+            border-top: 3px solid #d4a574;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .cam-echo #dialogue-box,
+        .cam-cutaway #dialogue-box {
+            border-top-color: #666;
+            background: rgba(0, 0, 0, 0.95);
+        }
+
+        #speaker-name {
+            font-size: 14px;
+            color: #d4a574;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        .cam-echo #speaker-name,
+        .cam-cutaway #speaker-name {
+            color: #888;
+            font-style: italic;
+        }
+
+        #dialogue-text {
+            font-size: 16px;
+            line-height: 1.6;
+            color: #e0e0e0;
+            flex-grow: 1;
+            cursor: pointer;
+        }
+
+        /* 选择点 */
+        #choices-container {
+            position: absolute;
+            bottom: 30%;
+            left: 0;
+            right: 0;
+            padding: 15px;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.85);
+        }
+
+        .choice-btn {
+            padding: 12px 20px;
+            background: #3a3a3a;
+            border: 2px solid #d4a574;
+            color: #e0e0e0;
+            font-family: inherit;
+            font-size: 15px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: left;
+        }
+
+        .choice-btn:hover {
+            background: #4a4a4a;
+            border-color: #e8c49a;
+            transform: translateX(5px);
+        }
+
+        .choice-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* 转换卡 */
+        #transition-card {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 100;
+        }
+
+        #transition-card .icon {
+            font-size: 48px;
+            margin-bottom: 20px;
+        }
+
+        #transition-card .subtitle {
+            font-size: 16px;
+            color: #888;
+        }
+
+        /* 开始界面 */
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #1a1a1a;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+
+        #start-screen h1 {
+            font-size: 32px;
+            color: #d4a574;
+            margin-bottom: 10px;
+        }
+
+        #start-screen .subtitle {
+            font-size: 14px;
+            color: #888;
+            margin-bottom: 40px;
+        }
+
+        #start-btn {
+            padding: 15px 40px;
+            background: #d4a574;
+            border: none;
+            color: #1a1a1a;
+            font-family: inherit;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #start-btn:hover {
+            background: #e8c49a;
+            transform: scale(1.05);
+        }
+
+        /* 结局界面 */
+        #ending-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #0a0a0a;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            z-index: 200;
+        }
+
+        #ending-screen h2 {
+            font-size: 28px;
+            color: #d4a574;
+            margin-bottom: 30px;
+        }
+
+        #ending-text {
+            font-size: 16px;
+            line-height: 1.8;
+            color: #e0e0e0;
+            text-align: center;
+            margin-bottom: 40px;
+            max-width: 600px;
+        }
+
+        #restart-btn {
+            padding: 12px 30px;
+            background: #d4a574;
+            border: none;
+            color: #1a1a1a;
+            font-family: inherit;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        /* 像素风装饰 */
+        .pixel-border {
+            box-shadow: 
+                0 -4px 0 #444,
+                0 4px 0 #444,
+                -4px 0 0 #444,
+                4px 0 0 #444;
+        }
+
+        /* 打字机效果 */
+        .typing::after {
+            content: '|';
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+
+        /* 响应式 */
+        @media (max-width: 600px) {
+            #game-container {
+                border: none;
+            }
+            
+            #dialogue-text {
+                font-size: 14px;
+            }
+            
+            .choice-btn {
+                font-size: 14px;
+                padding: 10px 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- 开始界面 -->
+        <div id="start-screen">
+            <h1>小白：流浪猫生存物语</h1>
+            <div class="subtitle">一只被遗弃的小猫，如何在陌生的城市里独自生存</div>
+            <button id="start-btn">开始游戏</button>
+            <div style="margin-top: 30px; font-size: 12px; color: #666;">
+                第一幕「纸箱」· 可玩 Demo
+            </div>
+        </div>
+
+        <!-- 场景画面 -->
+        <div id="scene-display" class="cam-cat">
+            <div class="scene-bg" id="scene-bg">
+                <div id="scene-visual">📦</div>
+            </div>
+            <div id="view-indicator">🐾 小白</div>
+            <div id="scene-hint">第 1 天 · 傍晚</div>
+            <div id="vars-display">
+                体力：<span id="var-stamina">70</span> | 
+                健康：<span id="var-health">100</span><br>
+                信任：<span id="var-trust">10</span> | 
+                野性：<span id="var-wild">30</span><br>
+                心软：<span id="var-heart">0</span>
+            </div>
+        </div>
+
+        <!-- 对话框 -->
+        <div id="dialogue-box">
+            <div id="speaker-name">小白</div>
+            <div id="dialogue-text">点击开始...</div>
+        </div>
+
+        <!-- 选择点 -->
+        <div id="choices-container"></div>
+
+        <!-- 转换卡 -->
+        <div id="transition-card">
+            <div class="icon">🎬</div>
+            <div class="subtitle" id="transition-text">切换画面...</div>
+        </div>
+
+        <!-- 结局界面 -->
+        <div id="ending-screen">
+            <h2 id="ending-title">Demo 结束</h2>
+            <div id="ending-text">
+                感谢试玩第一幕「纸箱」。<br><br>
+                完整版包含 7 幕 27 个场景，8 种结局。<br>
+                你的选择会影响小白的命运。
+            </div>
+            <button id="restart-btn">重新开始</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏状态
+        const gameState = {
+            vars: {
+                stamina: 70,
+                health: 100,
+                trust: 10,
+                wild: 30
+            },
+            npc: {
+                heart: 0  // 心软
+            },
+            flags: [],
+            currentScene: null,
+            currentBeat: 0,
+            isTyping: false
+        };
+
+        // 场景数据（第一幕）
+        const scenes = {
+            s1_01: {
+                id: 's1_01',
+                act: 1,
+                cam: 'cat',
+                day: 1,
+                time: '傍晚',
+                bg: '巷口',
+                visual: '📦',
+                speaker: '小白',
+                beats: [
+                    '（纸箱内部，昏暗）',
+                    '汽车的声音远去了。',
+                    '纸箱被放在地上。很大，很空。',
+                    '它探出头——城市很大，它很小。'
+                ],
+                choices: [
+                    {
+                        text: '探出头',
+                        hint: '野性−5，心软+10（被窗后的人看见）',
+                        effects: {
+                            vars: { wild: -5 },
+                            npc: { heart: 10 }
+                        },
+                        next: 's1_02'
+                    },
+                    {
+                        text: '缩回箱底',
+                        hint: '野性+5',
+                        effects: {
+                            vars: { wild: 5 }
+                        },
+                        next: 's1_02'
+                    }
+                ]
+            },
+            s1_02: {
+                id: 's1_02',
+                act: 1,
+                cam: 'echo',
+                day: 1,
+                time: '傍晚',
+                bg: '居民楼·楼上',
+                visual: '🪟',
+                speaker: '回照',
+                beats: [
+                    '（窗框构图，画面四边留暗角）',
+                    '楼上的窗后，有个人恰好看到了这一幕。'
+                ],
+                variants: [
+                    {
+                        condition: (state) => state.flags.includes('peeked'),
+                        text: [
+                            '他的手搭在窗帘上，停了一会儿。',
+                            '窗帘没有拉严，留了一条缝。'
+                        ]
+                    },
+                    {
+                        condition: (state) => !state.flags.includes('peeked'),
+                        text: [
+                            '他皱了皱眉。',
+                            '窗帘拉上了。'
+                        ]
+                    }
+                ],
+                next: 's1_03'
+            },
+            s1_03: {
+                id: 's1_03',
+                act: 1,
+                cam: 'cat',
+                day: 1,
+                time: '夜',
+                bg: '后巷',
+                visual: '🗑️',
+                speaker: '小白',
+                beats: [
+                    '（后巷，垃圾桶旁）',
+                    '肚子很饿。',
+                    '垃圾桶里有食物的味道。'
+                ],
+                choices: [
+                    {
+                        text: '翻找',
+                        hint: '体力−10，获得食物',
+                        effects: {
+                            vars: { stamina: -10 }
+                        },
+                        next: 's1_04'
+                    },
+                    {
+                        text: '忍着',
+                        hint: '体力−20',
+                        effects: {
+                            vars: { stamina: -20 }
+                        },
+                        next: 's1_04'
+                    }
+                ]
+            },
+            s1_04: {
+                id: 's1_04',
+                act: 1,
+                cam: 'echo',
+                day: 1,
+                time: '深夜',
+                bg: '居民楼·楼道口',
+                visual: '🚶',
+                speaker: '回照',
+                beats: [
+                    '（空镜，无 UI）',
+                    '深夜，楼道口。',
+                    '一个人穿着拖鞋站了一会儿。',
+                    '手里捏着一小截火腿肠。',
+                    '最后，他又揣回兜里，转身上楼了。'
+                ],
+                next: 'ending_demo'
+            }
+        };
+
+        // DOM 元素
+        const elements = {
+            startScreen: document.getElementById('start-screen'),
+            startBtn: document.getElementById('start-btn'),
+            sceneDisplay: document.getElementById('scene-display'),
+            sceneBg: document.getElementById('scene-bg'),
+            sceneVisual: document.getElementById('scene-visual'),
+            viewIndicator: document.getElementById('view-indicator'),
+            sceneHint: document.getElementById('scene-hint'),
+            varsDisplay: document.getElementById('vars-display'),
+            dialogueBox: document.getElementById('dialogue-box'),
+            speakerName: document.getElementById('speaker-name'),
+            dialogueText: document.getElementById('dialogue-text'),
+            choicesContainer: document.getElementById('choices-container'),
+            transitionCard: document.getElementById('transition-card'),
+            transitionText: document.getElementById('transition-text'),
+            endingScreen: document.getElementById('ending-screen'),
+            endingTitle: document.getElementById('ending-title'),
+            endingText: document.getElementById('ending-text'),
+            restartBtn: document.getElementById('restart-btn')
+        };
+
+        // 更新变量显示
+        function updateVarsDisplay() {
+            document.getElementById('var-stamina').textContent = gameState.vars.stamina;
+            document.getElementById('var-health').textContent = gameState.vars.health;
+            document.getElementById('var-trust').textContent = gameState.vars.trust;
+            document.getElementById('var-wild').textContent = gameState.vars.wild;
+            document.getElementById('var-heart').textContent = gameState.npc.heart;
+        }
+
+        // 打字机效果
+        function typeText(text, callback) {
+            elements.dialogueText.classList.add('typing');
+            elements.dialogueText.textContent = '';
+            gameState.isTyping = true;
+            
+            let i = 0;
+            const speed = 50;
+            
+            function type() {
+                if (i < text.length) {
+                    elements.dialogueText.textContent += text.charAt(i);
+                    i++;
+                    setTimeout(type, speed);
+                } else {
+                    elements.dialogueText.classList.remove('typing');
+                    gameState.isTyping = false;
+                    if (callback) callback();
+                }
+            }
+            
+            type();
+        }
+
+        // 显示场景
+        function showScene(sceneId) {
+            if (sceneId === 'ending_demo') {
+                showEnding();
+                return;
+            }
+
+            const scene = scenes[sceneId];
+            if (!scene) return;
+
+            gameState.currentScene = scene;
+            gameState.currentBeat = 0;
+
+            // 更新画面类型
+            elements.sceneDisplay.className = `cam-${scene.cam}`;
+            
+            // 更新视觉元素
+            elements.sceneVisual.textContent = scene.visual;
+            elements.sceneHint.textContent = `第 ${scene.day} 天 · ${scene.time}`;
+            
+            // 更新视角标识
+            if (scene.cam === 'cat') {
+                elements.viewIndicator.textContent = '🐾 小白';
+                elements.viewIndicator.style.display = 'block';
+            } else if (scene.cam === 'echo') {
+                elements.viewIndicator.textContent = '🎬 回照';
+                elements.viewIndicator.style.display = 'none';
+            } else {
+                elements.viewIndicator.style.display = 'none';
+            }
+
+            // 更新说话人
+            elements.speakerName.textContent = scene.speaker;
+
+            // 隐藏选择点
+            elements.choicesContainer.style.display = 'none';
+            elements.choicesContainer.innerHTML = '';
+
+            // 显示第一个节拍
+            showBeat(0);
+        }
+
+        // 显示节拍
+        function showBeat(beatIndex) {
+            const scene = gameState.currentScene;
+            if (beatIndex >= scene.beats.length) {
+                // 节拍结束
+                if (scene.cam === 'cat' && scene.choices) {
+                    showChoices();
+                } else if (scene.cam === 'echo' && scene.variants) {
+                    // 回照画面变体
+                    showVariant();
+                } else if (scene.next) {
+                    // 切换到下一个场景
+                    showTransition(scene.next);
+                }
+                return;
+            }
+
+            const text = scene.beats[beatIndex];
+            typeText(text, () => {
+                // 点击继续
+                elements.dialogueText.onclick = () => {
+                    if (!gameState.isTyping) {
+                        showBeat(beatIndex + 1);
+                    }
+                };
+            });
+        }
+
+        // 显示回照变体
+        function showVariant() {
+            const scene = gameState.currentScene;
+            let variantText = [];
+            
+            for (let variant of scene.variants) {
+                if (variant.condition(gameState)) {
+                    variantText = variant.text;
+                    break;
+                }
+            }
+
+            if (variantText.length === 0) {
+                variantText = ['...'];
+            }
+
+            let beatIndex = 0;
+            function showNext() {
+                if (beatIndex < variantText.length) {
+                    typeText(variantText[beatIndex], () => {
+                        elements.dialogueText.onclick = () => {
+                            if (!gameState.isTyping) {
+                                beatIndex++;
+                                showNext();
+                            }
+                        };
+                    });
+                } else if (scene.next) {
+                    showTransition(scene.next);
+                }
+            }
+            showNext();
+        }
+
+        // 显示选择点
+        function showChoices() {
+            const scene = gameState.currentScene;
+            elements.choicesContainer.innerHTML = '';
+            elements.choicesContainer.style.display = 'flex';
+
+            scene.choices.forEach((choice, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'choice-btn';
+                btn.innerHTML = `${choice.text}<br><small style="color: #888; font-size: 12px;">${choice.hint}</small>`;
+                btn.onclick = () => makeChoice(index);
+                elements.choicesContainer.appendChild(btn);
+            });
+        }
+
+        // 做出选择
+        function makeChoice(choiceIndex) {
+            const scene = gameState.currentScene;
+            const choice = scene.choices[choiceIndex];
+
+            // 应用效果
+            if (choice.effects) {
+                if (choice.effects.vars) {
+                    for (let [key, value] of Object.entries(choice.effects.vars)) {
+                        gameState.vars[key] += value;
+                    }
+                }
+                if (choice.effects.npc) {
+                    for (let [key, value] of Object.entries(choice.effects.npc)) {
+                        gameState.npc[key] += value;
+                    }
+                }
+                if (choice.effects.flags_add) {
+                    choice.effects.flags_add.forEach(flag => {
+                        if (!gameState.flags.includes(flag)) {
+                            gameState.flags.push(flag);
+                        }
+                    });
+                }
+            }
+
+            // 特殊标记
+            if (choice.text === '探出头') {
+                if (!gameState.flags.includes('peeked')) {
+                    gameState.flags.push('peeked');
+                }
+            }
+
+            // 更新变量显示
+            updateVarsDisplay();
+
+            // 隐藏选择点
+            elements.choicesContainer.style.display = 'none';
+
+            // 跳转到下一个场景
+            if (choice.next) {
+                showTransition(choice.next);
+            }
+        }
+
+        // 显示转换卡
+        function showTransition(nextSceneId) {
+            const nextScene = scenes[nextSceneId];
+            if (!nextScene) return;
+
+            // 如果画面类型变化，显示转换卡
+            if (nextScene.cam !== gameState.currentScene.cam) {
+                elements.transitionCard.style.display = 'flex';
+                elements.transitionText.textContent = `${nextScene.bg} · ${nextScene.time}`;
+                
+                setTimeout(() => {
+                    elements.transitionCard.style.display = 'none';
+                    showScene(nextSceneId);
+                }, 1200);
+            } else {
+                showScene(nextSceneId);
+            }
+        }
+
+        // 显示结局
+        function showEnding() {
+            elements.endingScreen.style.display = 'flex';
+            
+            const heart = gameState.npc.heart;
+            const wild = gameState.vars.wild;
+            
+            let endingText = '';
+            if (heart >= 10) {
+                endingText = '你选择了探出头，窗后的人看见了小白。<br><br>';
+            } else {
+                endingText = '你选择了缩回箱底，窗帘拉上了。<br><br>';
+            }
+            
+            endingText += `最终状态：<br>`;
+            endingText += `体力：${gameState.vars.stamina} | 健康：${gameState.vars.health}<br>`;
+            endingText += `信任：${gameState.vars.trust} | 野性：${gameState.vars.wild}<br>`;
+            endingText += `心软：${gameState.npc.heart}<br><br>`;
+            endingText += '完整版将包含 7 幕 27 个场景，8 种结局。';
+            
+            elements.endingText.innerHTML = endingText;
+        }
+
+        // 开始游戏
+        function startGame() {
+            elements.startScreen.style.display = 'none';
+            showScene('s1_01');
+        }
+
+        // 重新开始
+        function restartGame() {
+            gameState.vars = {
+                stamina: 70,
+                health: 100,
+                trust: 10,
+                wild: 30
+            };
+            gameState.npc = {
+                heart: 0
+            };
+            gameState.flags = [];
+            gameState.currentScene = null;
+            gameState.currentBeat = 0;
+            
+            elements.endingScreen.style.display = 'none';
+            updateVarsDisplay();
+            showScene('s1_01');
+        }
+
+        // 事件监听
+        elements.startBtn.addEventListener('click', startGame);
+        elements.restartBtn.addEventListener('click', restartGame);
+
+        // 点击对话框继续（初始）
+        elements.dialogueText.addEventListener('click', () => {
+            if (gameState.currentScene && !gameState.isTyping) {
+                showBeat(gameState.currentBeat + 1);
+            }
+        });
+
+        // 初始化
+        updateVarsDisplay();
+    </script>
+</body>
+</html>

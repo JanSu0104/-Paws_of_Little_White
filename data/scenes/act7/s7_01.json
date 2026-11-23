@@ -1,9 +1,19 @@
 {
-  "scene_id": "s7_01",
+  "id": "s7_01",
   "act": 7,
-  "title": "天堂",
-  "location": "未知",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": null
+  "cam": "cat",
+  "pose": "right",
+  "day": 7,
+  "time": "夜",
+  "bg": "window_warm",
+  "visual": "🏠",
+  "speaker": "小白",
+  "beats": [
+    "爪子搭上窗台，木头那一面是干的。",
+    "他往后退了半步，给它让出一小块桌面的空。",
+    "灯灭之前，它听见自己的呼吸。",
+    "呼吸比风声大。这就够了。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
 }

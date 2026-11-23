@@ -1,9 +1,19 @@
 {
-  "scene_id": "s7_02",
+  "id": "s7_02",
   "act": 7,
-  "title": "回家",
-  "location": "家",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": null
+  "cam": "cat",
+  "pose": "front",
+  "day": 7,
+  "time": "夜",
+  "bg": "granny_home",
+  "visual": "👵",
+  "speaker": "小白",
+  "beats": [
+    "台阶上那双抖过的手，今天端来一小碟牛奶。",
+    "它从阳台的缝里钻进去，落在她膝盖边上。",
+    "膝盖上盖着起球的毛毯，比纸箱软。",
+    "她念它的名字，念了三遍才念准。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
 }

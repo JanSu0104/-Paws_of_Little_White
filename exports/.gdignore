@@ -1,0 +1,1 @@
+Exported builds are deliverables, not project resources. Without this file Godot imports the Web export PNGs and packs them into every later pck.

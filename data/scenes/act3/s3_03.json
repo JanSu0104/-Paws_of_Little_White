@@ -1,9 +1,34 @@
 {
-  "scene_id": "s3_03",
+  "id": "s3_03",
   "act": 3,
-  "title": "被救助的经历",
-  "location": "救助站",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": "s4_01"
+  "cam": "cat",
+  "pose": "front",
+  "day": 3,
+  "time": "夜",
+  "bg": "convenience_store",
+  "visual": "🏪",
+  "speaker": "小白",
+  "beats": [
+    "（饱腹后的困意）",
+    "第一次吃饱。",
+    "肚子沉下来，眼皮也跟着沉。",
+    "在哪里睡？"
+  ],
+  "choices": [
+    {
+      "text": "回纸箱",
+      "hint": "回雨里那个纸箱",
+      "condition": "flags.shelter",
+      "effects": {},
+      "next": "s3_04"
+    },
+    {
+      "text": "留在便利店后门",
+      "hint": "信任 +5",
+      "effects": {
+        "vars": {"trust": 5}
+      },
+      "next": "s3_04"
+    }
+  ]
 }

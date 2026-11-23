@@ -1,9 +1,19 @@
 {
-  "scene_id": "s7_03",
+  "id": "s7_03",
   "act": 7,
-  "title": "自由",
-  "location": "城市街道",
-  "season": "winter",
-  "dialogues": [],
-  "next_scene": null
+  "cam": "cat",
+  "pose": "three_quarter",
+  "day": 7,
+  "time": "白天",
+  "bg": "rescue_station",
+  "visual": "🏥",
+  "speaker": "小白",
+  "beats": [
+    "网兜把它捞起来的时候，它没有挣扎。",
+    "航空箱的门咔哒一声扣上。",
+    "车厢里还有别的猫在叫，声音闷闷的。",
+    "它蜷进垫子，闻见消毒水的味道。"
+  ],
+  "choices": [],
+  "next": "ending_demo"
 }
