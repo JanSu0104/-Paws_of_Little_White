@@ -49,6 +49,10 @@ publish/index.pck
 # 但它不是仓库内容——之前「未跟踪又没被忽略」，git status 长期挂着一排 ?? 噪音。
 vibe_images/
 
+# Python 缓存：tools/ 下三个脚本（gen_scenes.py / reachability.py / make_publish.py）
+# 一旦被 import 就会写出 __pycache__/，是构建产物不是仓库内容。
+__pycache__/
+
 # Temporary files
 *.tmp
 *.temp
