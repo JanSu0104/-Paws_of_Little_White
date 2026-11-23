@@ -1218,6 +1218,13 @@ func _test_template_scene() -> void:
 			"DialogueText uses fit_content, which collapses its height to 0 while text animates")
 		expect(dialogue.text.length() > 0, "DialogueText renders no text on scene load")
 
+	# The band is a layout container and deliberately draws nothing (作者 2026-11-23 要求去掉对白
+	# 背景板). Only the node type proves it: _test_panel_opacity rejects translucent backgrounds,
+	# so an opaque ColorRect re-added here would pass every other check in this file.
+	var band := scene.get_node_or_null("DialoguePanel")
+	expect(band != null and not (band is ColorRect),
+		"DialoguePanel 是 ColorRect——对白带只排版、不画背景")
+
 	var toast := scene.get_node_or_null("ToastLabel") as Label
 	if toast != null:
 		# Invisible until GameManager.toast() writes it; a visible empty label is a layout bug.
@@ -1256,6 +1263,8 @@ func _test_template_scene() -> void:
 ## Text over a translucent background shows whatever was drawn behind it - that is the complaint
 ## v1.8 fixed for the choice list by hiding the placeholder. The fix belongs to the panels, not to
 ## the art, so every background a player reads text on has to be opaque in the first place.
+## A panel that draws nothing at all is not covered here; the dialogue band is that case and is
+## pinned by type in _test_template_scene.
 ##
 ## Walked from the instantiated scenes rather than the .tscn text, because a node can also be
 ## faded by a script; and the layout source is the template plus the five hand-maintained panels,

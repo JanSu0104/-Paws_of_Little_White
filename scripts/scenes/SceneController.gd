@@ -100,7 +100,6 @@ var _tween: Tween
 
 @onready var background_image: TextureRect = $BackgroundImage
 @onready var cat_sprite: TextureRect = $CatSprite
-@onready var dialogue_panel: ColorRect = $DialoguePanel
 @onready var dialogue_label: RichTextLabel = $DialoguePanel/DialogueText
 @onready var speaker_label: Label = $DialoguePanel/SpeakerName
 @onready var choice_panel: ColorRect = $ChoicePanel
