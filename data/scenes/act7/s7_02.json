@@ -12,11 +12,18 @@
   "bgm": "home",
   "amb": "purr",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "台阶上那双抖过的手，今天端来一小碟牛奶。",
     "它从阳台的缝里钻进去，落在她膝盖边上。",
     "膝盖上盖着起球的毛毯，比纸箱软。",
     "她念它的名字，念了三遍才念准。"
+  ],
+  "beats_en": [
+    "The hands that trembled on the step today bring a small saucer of milk.",
+    "It slips through the balcony gap and lands beside her knee.",
+    "A pilled blanket covers her knees; it is softer than the box.",
+    "She says its name, and only on the third try does she get it right."
   ],
   "choices": [],
   "next": "ending_demo"

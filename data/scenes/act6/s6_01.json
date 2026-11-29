@@ -11,15 +11,23 @@
   "bgm": "decision",
   "amb": "night",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（一辆货车，车厢里垫着软布）",
     "南方的货车。",
     "明早出发去很远的地方。"
   ],
+  "beats_en": [
+    "(A freight truck, soft cloth laid in the back)",
+    "A truck headed south.",
+    "It leaves at dawn for somewhere far away."
+  ],
   "choices": [
     {
       "text": "跳上去",
+      "text_en": "Jump in",
       "hint": "想离开这座城市",
+      "hint_en": "You want to leave this city",
       "effects": {
         "flags_add": ["leave_urge"]
       },
@@ -27,7 +35,9 @@
     },
     {
       "text": "留下来",
+      "text_en": "Stay",
       "hint": "信任 +5",
+      "hint_en": "Trust +5",
       "effects": {
         "vars": {"trust": 5}
       },

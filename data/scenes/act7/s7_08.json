@@ -12,11 +12,18 @@
   "bgm": "sad",
   "amb": "city",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "便利店的灯还亮着，它睡在后门，纸箱旁边——不是里面。",
     "肚子还空着，但它认得哪条巷子能绕开狗。",
     "最后一口罐头汤舔得很干净，声音很响。",
     "天亮的时候，它开始想第八天吃什么。"
+  ],
+  "beats_en": [
+    "The store light stays on. It sleeps by the back door, beside the box - not in it.",
+    "Its belly is still empty, but it knows which alleys keep clear of the dogs.",
+    "It licks the last of the canned soup clean, loudly.",
+    "When the sky brightens, it begins to wonder what it will eat on the eighth day."
   ],
   "choices": [],
   "next": "ending_demo"

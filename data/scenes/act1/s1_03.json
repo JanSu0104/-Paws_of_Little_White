@@ -13,15 +13,23 @@
   "amb": "night",
   "sfx": "steps",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（后巷，垃圾桶旁）",
     "肚子很饿。",
     "垃圾桶里有食物的味道。"
   ],
+  "beats_en": [
+    "(The back alley, by the bins)",
+    "It is very hungry.",
+    "The bins smell of food."
+  ],
   "choices": [
     {
       "text": "翻找",
+      "text_en": "Dig through the bins",
       "hint": "体力-10，获得食物",
+      "hint_en": "Stamina -10, food found",
       "effects": {
         "vars": {"stamina": -10}
       },
@@ -29,7 +37,9 @@
     },
     {
       "text": "忍着",
+      "text_en": "Hold out",
       "hint": "体力-20",
+      "hint_en": "Stamina -20",
       "effects": {
         "vars": {"stamina": -20}
       },

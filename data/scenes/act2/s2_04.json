@@ -14,6 +14,12 @@
     "他感冒了，在窗边咳嗽。",
     "电视里在播天气预报。"
   ],
+  "beats_en": [
+    "(Night-vision green, speckled with static)",
+    "Inside the window, a light is on.",
+    "He has caught a cold and coughs by the window.",
+    "The TV is playing the weather forecast."
+  ],
   "choices": [],
   "next": "s3_01"
 }

@@ -126,6 +126,7 @@ func _ready() -> void:
 	await _test_bg_grid()
 	await _test_bg_tone()
 	await _test_font_capacity()
+	await _test_english_fit()
 	await _test_font_coverage()
 	await _test_font_raster()
 	await _test_settings_panel()
@@ -2361,3 +2362,32 @@ func _collect_files(path: String, extensions: Array) -> Array:
 		name = dir.get_next()
 	dir.list_dir_end()
 	return out
+
+## English prose is authored to the same dialogue box, but Latin glyphs are narrower and the box
+## holds three CJK lines. `SceneController.apply_fonts()` caps the English body at 36px; this
+## check measures the real wrapped height of every shipped `beats_en` line at that size, so a
+## translation that runs long fails here instead of clipping its last line on screen.
+func _test_english_fit() -> void:
+	var path := String(ProjectSettings.get_setting("gui/theme/custom_font", ""))
+	var font := FontCoverage.font_from_path(path) if path != "" else null
+	expect(font != null, "english fit: bundled font not readable at %s" % path)
+	if font == null:
+		return
+	var width := 560.0
+	var height := 144.0
+	var px := 36
+	for entry in GameManager.scenes_data.values():
+		var scene: Dictionary = entry
+		var lines: Array = scene.get("beats_en", [])
+		for line in lines:
+			var size := font.get_multiline_string_size(String(line), HORIZONTAL_ALIGNMENT_LEFT, width, px)
+			expect(size.y <= height,
+				"%s: 英文正文 %dpx 折行后高 %.0f，超过对白框 %.0f：\"%s\""
+				% [String(scene.get("id", "?")), px, size.y, height, String(line)])
+		for variant in (scene.get("variants", {}) as Dictionary).values():
+			for line in (variant as Dictionary).get("beats_en", []) as Array:
+				var size := font.get_multiline_string_size(String(line), HORIZONTAL_ALIGNMENT_LEFT, width, px)
+				expect(size.y <= height,
+					"%s: 英文变体正文 %dpx 折行后高 %.0f，超过对白框 %.0f：\"%s\""
+					% [String(scene.get("id", "?")), px, size.y, height, String(line)])
+

@@ -12,11 +12,18 @@
   "bgm": "ending_special",
   "amb": "wind",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "篷布掀开一角，风灌进来，带着柴油味。",
     "它把爪子抠进麻袋的缝里，没再往外看。",
     "服务区停了一次，有人下车抽烟，踢了踢轮胎。",
     "再发动时，路牌上的字它一个也不认识。"
+  ],
+  "beats_en": [
+    "A corner of the tarp lifts; the wind pours in, smelling of diesel.",
+    "It digs its claws into the seam of a burlap sack and does not look out again.",
+    "The truck stops once at a service area; someone gets out to smoke and kicks the tires.",
+    "When the engine starts again, it cannot read a single word on the road signs."
   ],
   "choices": [],
   "next": "ending_demo"

@@ -78,9 +78,13 @@ exports/
 │   ├── CHANGELOG.md       # 底部带撤底板 / 每条选项 2px 白框 / HUD 五条同中心线与列宽 + 门禁同步
 │   ├── web/               # 9 个 index.*（index.pck 21,458,432）
 │   └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
-└── v2.10/                 # 当前版本（主菜单像素封面 + 版式重排；本版只出 Web）
-    ├── CHANGELOG.md       # 封面去水印 / 16 色量化 / 猫重上色 / 标题左上 + 菜单右侧 + 像素框按钮
-    ├── web/               # 9 个 index.*（index.pck 21,470,096）
+├── v2.10/                 # 主菜单像素封面 + 版式重排（只出 Web）
+│   ├── CHANGELOG.md       # 封面去水印 / 16 色量化 / 猫重上色 / 标题左上 + 菜单右侧 + 像素框按钮
+│   ├── web/               # 9 个 index.*（index.pck 21,470,096）
+│   └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
+└── v2.11/                 # 当前版本（34 个场景英文正文 + 英文正文封顶 36px；本版只出 Web）
+    ├── CHANGELOG.md       # beats_en / text_en / hint_en / speaker_en 全量 + 英文折行门禁
+    ├── web/               # 9 个 index.*（index.pck 21,482,592）
     └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
 
 # 仓库根目录还有一个 publish/（不在 exports/ 下，因为它是「要公开的东西」不是「历史归档」）：
@@ -104,7 +108,7 @@ git 只跟踪 CHANGELOG / README / 上传说明 / 校验和这类文档。规则
 `publish/` 永远由 `tools/make_publish.py` 生成，不要手抄：传之前跑
 `python3 tools/make_publish.py --check`，它会逐字节比对 `exports/vX.Y/web/`、核对
 `GODOT_CONFIG.fileSizes`、确认 `.gdignore` 在位且没有清单之外的多余文件。
-逐步说明在 [exports/v2.10/modelscope/上传说明.md](v2.10/modelscope/上传说明.md)。
+逐步说明在 [exports/v2.11/modelscope/上传说明.md](v2.11/modelscope/上传说明.md)。
 
 `exports/.gdignore` 与 `publish/.gdignore` 是给 Godot 导入器看的：导出物是交付品不是项目资源，
 没有这个文件时 Web 导出的三个 PNG（`index.png` / `index.icon.png` / `index.apple-touch-icon.png`）
@@ -322,7 +326,9 @@ pck 里的脚本是编译后的 `.gdc` 字节码，用字节搜 `window_target_f
 
 | v2.9 | ✅ 已完成 | **选项贴右下角 + 状态栏对齐**（作者 2026-11-29 圈着线上截图说「文字对话框的背景要纯透明。然后这个对话的选项要调整到最右下角，并且白框外面不要多出来黑色的多余的东西。左上角的体力条等，这五根条与文字中间对齐保持规整」）。① 先分清哪块是代码画的：对白文字下面那块深色是**背景图自己的暗部**（`DialoguePanel` 自 v2.1 起就是纯 `Control`，一个像素也不画），选项外面那圈黑是旧版 `ChoicePanel` 的 `ColorRect` 底板（x 648..1264 / y 460..708），另一个选项的裸黑是 Godot 默认主题「只给聚焦按钮描边」。② `ChoicePanel` 从 `ColorRect` 改成纯 `Control`，几何改成 x 688..1280 / y 472..720（右沿、下沿就是画布角），`ChoiceList` 去掉内边距、仍底对齐；每条选项由 `SceneController.choice_style()` 统一给 2px 白框 + 方角 + 框内**不透明** `CHOICE_FILL`，焦点只把框内底色提亮一档（不换颜色、不加底板）。③ 状态栏 `StatusUI._align_captions()`：五条标签量出最宽的那条当共用列宽，标签 `VERTICAL_ALIGNMENT_CENTER` + 条 `SIZE_SHRINK_CENTER`，于是五条与文字同一中心线、同列同起点、五条等宽；新增 `row_rects()` 把实际落位交给门禁。门禁：`ui_check` 断言 `ChoicePanel` 节点类型且其下不许有 `ColorRect`、右沿 / 下沿贴画布角、`row_rects()` 的中心线 / 列起点 / 等宽；`playtest` 真建按钮后断言每条常态 2px 白框、方角、框内不透明、焦点框同尺寸、**按钮并集 == 面板矩形**。静态自检 3,535 → **3,598 / 0**、可玩性 1,043 → **1,969 / 0**（旧数从 v2.7 起一直没回写，本版一并校正）、真窗口 **162 / 0**、渲染截图 **23 / 0** 且 5 张图肉眼复核（主菜单显示 v2.9）、`gen_scenes --check` drift 0、`reachability.py` 179,728 条路径 8/9 不变（剧情一字未动）、`make_publish --check` PASS；**本版只导出 Web**，pck **21,458,432** 字节（sha256 `26b191bda8ebefe00dcf1957e1e4f740b6d23ea446e49e1ac7e1f42f6b5c0a79`，**−21,328** = 撤底板 + 34 个场景 `.tscn` 几何 + 两个 UI 脚本的样式与对齐代码 + 23 张背景按「不再压暗文字带」重出 + 4 个场景 JSON 的站位 + 索引填充）。④ 同轮复查：按作者在联系表上圈出的 15 格与第二张图的红点重排站位（红点先换算回 1280×720 再投影核对），`offset` 场景 5 → **19**，7 格按剧情改朝向，远端 4 格用 `far` 尺寸；`tools/bg_band_check.gd` 已随文字带压暗删除，文档里残留的门禁条目一并清掉（可读性实测：五张图带内偏低，见 CHANGELOG 第七节）。⑤ 门禁补两条：选项文字区宽度要扣框内边距、`CAT_PANEL_X` / `CAT_TEXT_TOP` / `CAT_TEXT_X` 与模板实例对账。剧情、素材、音频、字号、角色 9 色板一字一像素未动。**线上创空间仍是旧包**（上传由作者本人执行）；待办 #85 / #115 仍欠作者。ModelScope 上传包与逐步说明在 `exports/v2.9/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 真窗口 / 渲染截图自检 + Python 3 无第三方依赖做 `publish/` 逐字节对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。上传与部署由用户本人在 ModelScope 账号内执行） |
 
-| v2.10 | ✅ 已完成 | **当前版本：主菜单像素封面 + 版式重排**（作者 2026-11-29 贴出线上 v2.9 的纯色主菜单，要求「做个游戏开局的封面，与游戏整体风格相同」，随后补充「可以适当调整开始界面的布局，但是一定要整个游戏整体风格等统一」）。① 封面：源图 `ai素材/game_cover .jpg`（AI 生成，右下角带平台水印）放大 12% 重裁把水印移出画外，再走 `tools/sprite_process.gd` 的 `kind=bg`（每图派生 16 色、块距 4、只量化不改色）得到 `assets/ui/main_menu_cover.png`（1280×720、16 色、约 39KB）；封面猫的紫蓝色胸兜按白毛两级阴影（亮 248,244,238 / 暗 206,198,190）重上色，与游戏内纯白的小白一致。② 布局：标题/副标题从正中（压着封面路灯）挪到左上深色墙面并加 4px / 3px 描边；菜单列移到右侧 x 660..1220；按钮从 Godot 默认半透明灰换成与选项按钮同一份 `choice_style()`（不透明深底 + 2px 白框 + 方角）；版本号挪到左下（菜单右移后 `ui_check` 逮到「退出」按钮压住它）。门禁：静态 **3,600 / 0**（新增封面与版式断言）、可玩性 **1,969 / 0**、渲染截图 **23 / 0**（5 张图含新主菜单）、drift 0、`make_publish --check` PASS；**本版只导出 Web**，pck **21,470,096** 字节（sha256 `addf17e27676eb1e8d3bb5a82ba4438c29b20b46924886910aae3cb4f0e3b40a`，**+11,664** = 封面 `.ctex` + 主菜单场景/脚本 + 封面 `.import` + 索引填充）。剧情、音频、字号、场景版式与角色 9 色板未动。ModelScope 上传包与逐步说明在 `exports/v2.10/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 渲染截图 + `tools/sprite_process.gd` 素材管线 + Python 3 做发布对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。封面源图由作者提供（AI 生成），上传与部署由用户本人在 ModelScope 账号内执行） |
+| v2.10 | ✅ 已完成 | **主菜单像素封面 + 版式重排**（作者 2026-11-29 贴出线上 v2.9 的纯色主菜单，要求「做个游戏开局的封面，与游戏整体风格相同」，随后补充「可以适当调整开始界面的布局，但是一定要整个游戏整体风格等统一」）。① 封面：源图 `ai素材/game_cover .jpg`（AI 生成，右下角带平台水印）放大 12% 重裁把水印移出画外，再走 `tools/sprite_process.gd` 的 `kind=bg`（每图派生 16 色、块距 4、只量化不改色）得到 `assets/ui/main_menu_cover.png`（1280×720、16 色、约 39KB）；封面猫的紫蓝色胸兜按白毛两级阴影（亮 248,244,238 / 暗 206,198,190）重上色，与游戏内纯白的小白一致。② 布局：标题/副标题从正中（压着封面路灯）挪到左上深色墙面并加 4px / 3px 描边；菜单列移到右侧 x 660..1220；按钮从 Godot 默认半透明灰换成与选项按钮同一份 `choice_style()`（不透明深底 + 2px 白框 + 方角）；版本号挪到左下（菜单右移后 `ui_check` 逮到「退出」按钮压住它）。门禁：静态 **3,600 / 0**（新增封面与版式断言）、可玩性 **1,969 / 0**、渲染截图 **23 / 0**（5 张图含新主菜单）、drift 0、`make_publish --check` PASS；**本版只导出 Web**，pck **21,470,096** 字节（sha256 `addf17e27676eb1e8d3bb5a82ba4438c29b20b46924886910aae3cb4f0e3b40a`，**+11,664** = 封面 `.ctex` + 主菜单场景/脚本 + 封面 `.import` + 索引填充）。剧情、音频、字号、场景版式与角色 9 色板未动。ModelScope 上传包与逐步说明在 `exports/v2.10/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 渲染截图 + `tools/sprite_process.gd` 素材管线 + Python 3 做发布对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。封面源图由作者提供（AI 生成），上传与部署由用户本人在 ModelScope 账号内执行） |
+
+| v2.11 | ✅ 已完成 | **当前版本：34 个场景英文正文 + 英文正文封顶 36px**（作者 2026-11-29 在待办里挑「把英文正文补全」）。① 文本：34 个场景 JSON 补 `beats_en`（116 条）/ 变体 `beats_en`（26 条）/ `text_en`（36 条）/ `hint_en`（36 条）/ `speaker_en`（30 条，统一 `Xiaobai`）；时间行不写 `time_en`，`GameManager.localised_time()` 走 i18n 的 `time.*` 六条。文风与结局卡对齐：现在时、`it` 指小白、破折号用 `-`。② 门禁：`_test_field_consumers()` 先拦下 `hint_en` 未登记（视图会读，`CONSUMED_KEYS` 没写），已补；`_test_english_fit()` 用真实字体量每条 `beats_en` 在 560px × 36px 下的折行高度，超过 144px FAIL。③ 版式修复：英文折行比中文宽，`large`（48px）下三行英文会裁掉最后一行（s1_01 的 `is tiny.` 整句消失）——`SceneController.apply_fonts()` 对 `kind == "body"` 且非中文时 `px = mini(px, 36)`；门禁当场抓出 s7_08 第一条 100 字符（折 4 行），改写成 85 字符后通过。门禁：静态 **3,747 / 0**（+143 条英文断言）、可玩性 **1,969 / 0**、渲染 **23 / 0**、drift 0、`make_publish --check` PASS；英文模式另跑两次真机渲染（normal + large）逐张看过。**本版只导出 Web**，pck **21,482,592** 字节（sha256 `062c8ebbb44d6ad31a5a782ead0d5188155d125520cec016038d4ea81f65efb1`，**+12,496** = 场景英文列 + 36px 封顶与消费登记）。**线上创空间仍是 v2.10**，上传由作者本人执行。ModelScope 上传包与逐步说明在 `exports/v2.11/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 渲染截图 + Python 3 做发布对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。上传与部署由用户本人在 ModelScope 账号内执行） |
 
 > v1.0 / v1.1 / v1.3 的工具与 AI 平台信息为按本次规范补记。
 
@@ -386,13 +392,13 @@ chmod +x 小白流浪猫生存物语.x86_64
 - 9 个文件**必须同前缀、同目录**（`index.*`）：`index.html` 里的 `GODOT_CONFIG.executable`
   写死了 `index`，改名字或分子目录就是 404
 - 合计约 65 MB（v2.7 起；v1.9–v2.6 约 45 MB，v1.8 约 44 MB），其中 `index.wasm`
-  43,682,606 字节；`index.pck` **21,470,096**（v2.7 起音频约 +20 MB、v2.10 为 21,470,096；
+  43,682,606 字节；`index.pck` **21,482,592**（v2.7 起音频约 +20 MB、v2.11 为 21,482,592；
   v1.8 是 2,014,368，pck 瘦身见 v1.9 CHANGELOG）。托管时这两个大文件走 Git LFS（`publish/.gitattributes`）
 - `variant/thread_support=false`，所以**不需要** COOP/COEP 跨源隔离头，普通静态托管即可
 - 魔搭创空间（`static` SDK，服务仓库根目录 `index.html`）：上传源文件就是仓库根目录的
   **`publish/`** 这一个目录（理由与内容清单见上方「文件夹结构」，不要手抄）。
   逐步上传说明、`shasum` 校验、部署后用 `curl` 分辨线上 serve 哪一份的命令，都在
-  `exports/v2.10/modelscope/上传说明.md`（机制的完整叙述以 `exports/v2.0/` 那份为出处，
+  `exports/v2.11/modelscope/上传说明.md`（机制的完整叙述以 `exports/v2.0/` 那份为出处，
   每版只更新变动的字节数与哈希）
 - 上传与部署由用户本人在 ModelScope 账号内执行，开发侧只出文件与步骤
 - 网页版与桌面版的行为差异以 [AGENTS.md「已知限制」](../AGENTS.md) 为唯一出处，要点：
@@ -401,7 +407,7 @@ chmod +x 小白流浪猫生存物语.x86_64
   其余（字号 / 音量 / 语言 / 打字机 / 自动存档 / 键位）一致
 
 ### 包体大小（v1.6 起）
-pck **21,470,096 字节（约 20.5 MB，v2.10，本版只出 Web）**；v2.9 是 21,458,432 字节（约 20.5 MB）；v2.8 是
+pck **21,482,592 字节（约 20.5 MB，v2.11，本版只出 Web）**；v2.10 是 21,470,096 字节（约 20.5 MB）；v2.9 是 21,458,432 字节（约 20.5 MB）；v2.8 是
 21,479,760 字节（约 20.5 MB，四平台逐字节相同）；v2.7 是
 21,408,064 字节（约 20.4 MB）、v2.6 是
 1,371,632 字节（约 1.31 MB）、v2.5 是
@@ -434,6 +440,7 @@ pck **21,470,096 字节（约 20.5 MB，v2.10，本版只出 Web）**；v2.9 是
 | v2.8 | **21,479,760** | +71,696 字节（+0.33%）= **只换字节与 5 个 JSON、不加条目**：条目仍 277、包内路径集合不变，23 张背景的 `.ctex` **+70,608**（量化管线改为每图 16 色派生板 + 逐色等比压文字带，单张最大 +6,856）、`SceneController.gdc` **+932**（`cat_rect()` 三参 / `cat_offset()` / `cat_bottom_limit()`）、5 个场景 JSON（offset 落值）**+108**、索引与填充 **+48**；`GameManager.gdc` 只有版本号字面量变化、字节数不变。四平台 pck 仍逐字节相同（sha256 `80a825d30ea4…`），包内 `tools/` 与泄漏目录命中 **0** |
 | v2.9 | **21,458,432** | **−21,328 字节（−0.10%）**：`ChoicePanel` 的 `ColorRect` 底板撤掉、34 个场景 `.tscn` 的几何与 `ChoiceList` 内边距、`SceneController.gdc` / `StatusUI.gdc` 的样式与对齐与新增断言、23 张背景按「不再压暗文字带」重出、4 个场景 JSON 的站位与背景重出字节、索引与填充；**本版只导出 Web**，桌面三平台未导出 |
 | v2.10 | **21,470,096** | **+11,664 字节（+0.05%）**：`assets/ui/main_menu_cover.png` 的 `.ctex`（1280×720、16 色）+ 主菜单场景新增 `CoverImage`、按钮样式与版本号挪位 + 封面 `.import` + 索引与填充；**本版只导出 Web**，桌面三平台未导出 |
+| v2.11 | **21,482,592** | **+12,496 字节（+0.06%）**：34 个场景 JSON 的 `beats_en` / 变体英文 / `text_en` / `hint_en` / `speaker_en`（约 1,400 个英文词）+ `SceneController.gdc` 的英文正文 36px 封顶与 `hint_en` 消费登记；**本版只导出 Web**，桌面三平台未导出 |
 
 v1.0→v1.6 每版涨约 0.3–0.4 MB 而没有任何新素材，原因是 `export_filter="all_resources"`
 会把 `res://` 下能被导入的文件全部打包——包括 `exports/` 里历次导出的 macOS `icon.icns`，

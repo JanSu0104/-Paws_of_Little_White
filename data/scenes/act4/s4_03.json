@@ -12,15 +12,23 @@
   "bgm": "home",
   "amb": "city",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（公园长椅，老奶奶的手在抖）",
     "掌心的猫粮。",
     "她的手在抖，眼神温柔。"
   ],
+  "beats_en": [
+    "(A park bench, the old woman's hand trembling)",
+    "Cat food in her palm.",
+    "Her hand shakes; her eyes are gentle."
+  ],
   "choices": [
     {
       "text": "走过去吃",
+      "text_en": "Go and eat",
       "hint": "信任 +20（老奶奶记住你了）",
+      "hint_en": "Trust +20 (the old woman remembers you)",
       "effects": {
         "vars": {"trust": 20},
         "flags_add": ["trust_granny"]
@@ -29,7 +37,9 @@
     },
     {
       "text": "跑开",
+      "text_en": "Run away",
       "hint": "心软 -10（它记住了害怕）",
+      "hint_en": "Heart -10 (it remembers fear)",
       "effects": {
         "npc": {"heart": -10},
         "flags_add": ["fear_human"]

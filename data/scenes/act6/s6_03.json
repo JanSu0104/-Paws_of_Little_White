@@ -13,11 +13,20 @@
     "他看着窗外的它。",
     "手搭在窗栓上。"
   ],
+  "beats_en": [
+    "(Only one lamp is on inside)",
+    "A cold snap is coming tomorrow.",
+    "He looks at it outside the window.",
+    "His hand rests on the window latch."
+  ],
   "variants": {
     "call_help": {
       "condition": "npc.heart >= 70",
       "beats": [
         "他已经在打电话了。"
+      ],
+      "beats_en": [
+        "He is already on the phone."
       ],
       "effects": {
         "flags_add": ["called_help"]
@@ -28,6 +37,9 @@
       "beats": [
         "窗开了一条缝。"
       ],
+      "beats_en": [
+        "The window is open a crack."
+      ],
       "effects": {
         "flags_add": ["opened_window"]
       }
@@ -37,6 +49,10 @@
       "beats": [
         "窗帘拉得严严实实。",
         "寒潮警报在电视里响。"
+      ],
+      "beats_en": [
+        "The curtain is drawn tight.",
+        "A cold-snap warning sounds on the TV."
       ],
       "effects": {
         "flags_add": ["ignored"]

@@ -11,12 +11,20 @@
     "（屋里比外面暗）",
     "楼上的窗后，有个人恰好看到了这一幕。"
   ],
+  "beats_en": [
+    "(Inside is darker than out)",
+    "Behind a window upstairs, someone happens to see it."
+  ],
   "variants": {
     "peeked": {
       "condition": "flags.peeked",
       "beats": [
         "他的手搭在窗帘上，停了一会儿。",
         "窗帘没有拉严，留了一条缝。"
+      ],
+      "beats_en": [
+        "His hand rests on the curtain, and stays there a while.",
+        "He does not close it all the way; a thin gap remains."
       ]
     },
     "hid": {
@@ -24,6 +32,10 @@
       "beats": [
         "他皱了皱眉。",
         "窗帘拉上了。"
+      ],
+      "beats_en": [
+        "He frowns.",
+        "The curtain is drawn."
       ]
     }
   },

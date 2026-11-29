@@ -13,15 +13,23 @@
   "amb": "night",
   "sfx": "steps",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（后巷，碎玻璃）",
     "肉垫被划伤了。",
     "很疼。"
   ],
+  "beats_en": [
+    "(The back alley, broken glass)",
+    "A pad is cut.",
+    "It hurts."
+  ],
   "choices": [
     {
       "text": "舔舐休养",
+      "text_en": "Lick the wound and rest",
       "hint": "健康 +15",
+      "hint_en": "Health +15",
       "effects": {
         "vars": {"health": 15}
       },
@@ -29,7 +37,9 @@
     },
     {
       "text": "忍着继续",
+      "text_en": "Bear it and go on",
       "hint": "野性 +5，健康 -5",
+      "hint_en": "Wildness +5, Health -5",
       "effects": {
         "vars": {"wild": 5, "health": -5}
       },

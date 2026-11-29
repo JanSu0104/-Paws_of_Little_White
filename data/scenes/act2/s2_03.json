@@ -13,15 +13,23 @@
   "amb": "rain",
   "sfx": "cat_soft",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（巷口，一把撑开的旧伞）",
     "有一把伞。",
     "伞下有干的地方。"
   ],
+  "beats_en": [
+    "(The alley mouth, an old umbrella left open)",
+    "There is an umbrella.",
+    "Under it, a patch of dry ground."
+  ],
   "choices": [
     {
       "text": "躲到伞下",
+      "text_en": "Shelter under it",
       "hint": "健康 +5，心软 +5",
+      "hint_en": "Health +5, Heart +5",
       "effects": {
         "vars": {"health": 5},
         "npc": {"heart": 5}
@@ -30,7 +38,9 @@
     },
     {
       "text": "不敢靠近陌生气味",
+      "text_en": "Keep away from the strange scent",
       "hint": "体力 -10，野性 +5，心软 -5",
+      "hint_en": "Stamina -10, Wildness +5, Heart -5",
       "effects": {
         "vars": {"stamina": -10, "wild": 5},
         "npc": {"heart": -5}

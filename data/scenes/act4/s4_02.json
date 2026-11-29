@@ -12,12 +12,21 @@
     "一条没拴绳的大狗，把那只白猫逼到花坛边上。",
     "他放下了杯子。"
   ],
+  "beats_en": [
+    "(Looking down from the window upstairs, a crowd at the corner)",
+    "A big dog off its leash has backed the white cat against the flowerbed.",
+    "He sets down his cup."
+  ],
   "variants": {
     "heart_high": {
       "condition": "npc.heart >= 40",
       "beats": [
         "一个陌生人冲过来，喝退了恶犬。",
         "他站在窗后，手还举着手机。"
+      ],
+      "beats_en": [
+        "A stranger rushes over and drives the dog off.",
+        "He stands behind the window, phone still raised."
       ]
     },
     "heart_low": {
@@ -25,6 +34,10 @@
       "beats": [
         "窗里的灯亮了一下。",
         "没有人下来。"
+      ],
+      "beats_en": [
+        "The light in the window flickers on.",
+        "No one comes down."
       ]
     }
   },

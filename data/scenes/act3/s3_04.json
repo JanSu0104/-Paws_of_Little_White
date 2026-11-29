@@ -12,15 +12,23 @@
   "bgm": "warm",
   "amb": "night",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（巷口，一小把粮）",
     "地上有一小把猫粮。",
     "是新的。"
   ],
+  "beats_en": [
+    "(The alley mouth, a small handful of kibble)",
+    "A small handful of cat food lies on the ground.",
+    "It is fresh."
+  ],
   "choices": [
     {
       "text": "走过去吃",
+      "text_en": "Go and eat",
       "hint": "信任 +10，心软 +15（承了它的情）",
+      "hint_en": "Trust +10, Heart +15 (you accept its kindness)",
       "effects": {
         "vars": {"trust": 10},
         "npc": {"heart": 15},
@@ -30,7 +38,9 @@
     },
     {
       "text": "等它走远再吃",
+      "text_en": "Wait for it to leave",
       "hint": "信任 +5，野性 +5，心软 +8（承了它的情，街头跟你有了默契）",
+      "hint_en": "Trust +5, Wildness +5, Heart +8 (you accept its kindness; the street learns your ways)",
       "effects": {
         "vars": {"trust": 5, "wild": 5},
         "npc": {"heart": 8},
@@ -40,7 +50,9 @@
     },
     {
       "text": "不碰陌生食物",
+      "text_en": "Do not touch strange food",
       "hint": "野性 +10",
+      "hint_en": "Wildness +10",
       "effects": {
         "vars": {"wild": 10}
       },

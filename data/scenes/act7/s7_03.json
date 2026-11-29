@@ -11,11 +11,18 @@
   "bg": "rescue_station",
   "bgm": "warm",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "网兜把它捞起来的时候，它没有挣扎。",
     "航空箱的门咔哒一声扣上。",
     "车厢里还有别的猫在叫，声音闷闷的。",
     "它蜷进垫子，闻见消毒水的味道。"
+  ],
+  "beats_en": [
+    "When the net scoops it up, it does not struggle.",
+    "The carrier door clicks shut.",
+    "Other cats cry in the van, their voices muffled.",
+    "It curls into the pad and smells disinfectant."
   ],
   "choices": [],
   "next": "ending_demo"

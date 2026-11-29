@@ -12,12 +12,20 @@
     "（玻璃上全是雨）",
     "他站在楼道口，手里拿着一把伞。"
   ],
+  "beats_en": [
+    "(Rain streaks the window)",
+    "He stands at the stairwell entrance, an umbrella in his hand."
+  ],
   "variants": {
     "heart_high": {
       "condition": "npc.heart >= 25",
       "beats": [
         "他把伞放下，又拿起来。",
         "最后，他把伞留在了巷口。"
+      ],
+      "beats_en": [
+        "He sets the umbrella down, then picks it up again.",
+        "In the end he leaves it at the mouth of the alley."
       ]
     },
     "heart_low": {
@@ -25,6 +33,10 @@
       "beats": [
         "他犹豫了一会儿。",
         "然后转身回去了。"
+      ],
+      "beats_en": [
+        "He hesitates for a while.",
+        "Then he turns and goes back inside."
       ]
     }
   },

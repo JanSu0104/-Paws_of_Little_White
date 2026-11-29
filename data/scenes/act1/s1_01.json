@@ -13,16 +13,25 @@
   "amb": "wind",
   "sfx": "car",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（楼下的纸箱旁，昏暗）",
     "汽车的声音远去了。",
     "纸箱被放在地上。很大，很空。",
     "它探出头——城市很大，它很小。"
   ],
+  "beats_en": [
+    "(Beside the cardboard box downstairs, dim light)",
+    "The sound of the car fades away.",
+    "The box is set down on the ground. Huge. Empty.",
+    "It pokes its head out - the city is huge, and it is tiny."
+  ],
   "choices": [
     {
       "text": "探出头",
+      "text_en": "Poke your head out",
       "hint": "野性 -5，心软 +25（被窗后的人看见）",
+      "hint_en": "Wildness -5, Heart +25 (seen by someone behind a window)",
       "effects": {
         "vars": {"wild": -5},
         "npc": {"heart": 25},
@@ -32,7 +41,9 @@
     },
     {
       "text": "缩回箱底",
+      "text_en": "Shrink back into the box",
       "hint": "野性 +5",
+      "hint_en": "Wildness +5",
       "effects": {
         "vars": {"wild": 5}
       },

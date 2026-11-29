@@ -15,6 +15,13 @@
     "手里捏着一小截火腿肠。",
     "最后，他又揣回兜里，转身上楼了。"
   ],
+  "beats_en": [
+    "(A timecode ticks in the lower right corner)",
+    "Late night, at the stairwell entrance.",
+    "Someone in slippers stands there a moment.",
+    "A stub of sausage is pinched in one hand.",
+    "In the end he tucks it back into his pocket, turns, and goes upstairs."
+  ],
   "choices": [],
   "next": "s2_01"
 }

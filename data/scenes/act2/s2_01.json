@@ -11,15 +11,23 @@
   "bgm": "rain",
   "amb": "rain",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（暴雨，纸箱半湿）",
     "雨很大。纸箱湿了。",
     "别的猫的气味飘过来。"
   ],
+  "beats_en": [
+    "(Rainstorm, the box half soaked)",
+    "The rain is heavy. The box is wet.",
+    "The scent of other cats drifts over."
+  ],
   "choices": [
     {
       "text": "钻进去",
+      "text_en": "Crawl inside",
       "hint": "纸箱能回去睡",
+      "hint_en": "The box is still a place to sleep",
       "effects": {
         "flags_add": ["shelter"]
       },
@@ -27,7 +35,9 @@
     },
     {
       "text": "冒雨另找",
+      "text_en": "Search in the rain",
       "hint": "健康 -10，野性 +5",
+      "hint_en": "Health -10, Wildness +5",
       "effects": {
         "vars": {"health": -10, "wild": 5}
       },

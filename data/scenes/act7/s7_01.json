@@ -11,11 +11,18 @@
   "bg": "window_warm",
   "bgm": "ending_happy",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "爪子搭上窗台，木头那一面是干的。",
     "他往后退了半步，给它让出一小块桌面的空。",
     "灯灭之前，它听见自己的呼吸。",
     "呼吸比风声大。这就够了。"
+  ],
+  "beats_en": [
+    "Its paws find the windowsill; the wood on that side is dry.",
+    "He steps back half a pace, clearing a small patch of tabletop for it.",
+    "Before the lamp goes out, it hears its own breathing.",
+    "Its breathing is louder than the wind. That is enough."
   ],
   "choices": [],
   "next": "ending_demo"

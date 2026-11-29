@@ -23,7 +23,7 @@ const PAUSE_MENU_PATH := "res://scenes/pause_menu.tscn"
 ## them - they are consumed by _beats_of()/_text_of() and are allowed to be absent.
 const CONSUMED_KEYS := [
 	"act", "amb", "beats", "beats_en", "bg", "bgm", "cam", "choices", "condition", "day",
-	"depth", "effects", "hint", "id", "next", "offset", "pose", "sfx", "speaker", "speaker_en",
+	"depth", "effects", "hint", "hint_en", "id", "next", "offset", "pose", "sfx", "speaker", "speaker_en",
 	"stage", "text", "text_en", "time", "time_en", "variants",
 ]
 
@@ -231,7 +231,13 @@ func apply_fonts() -> void:
 		if node == null:
 			push_warning("Template is missing node: " + path)
 			continue
-		var px: int = SettingsManager.font_px(String(FONT_KINDS[path]))
+		var kind := String(FONT_KINDS[path])
+		var px: int = SettingsManager.font_px(kind)
+		# English prose runs wider per glyph and the dialogue box is sized for 3 lines of CJK;
+		# at the `large` step (48px) a three-line English beat clips its last line. Cap the
+		# English body at 36px so every shipped beat fits, even under `large`.
+		if kind == "body" and SettingsManager.locale() != "zh":
+			px = mini(px, 36)
 		var rich := node as RichTextLabel
 		if rich != null:
 			rich.add_theme_font_size_override("normal_font_size", px)

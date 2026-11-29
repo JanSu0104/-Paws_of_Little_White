@@ -11,22 +11,33 @@
   "bgm": "town",
   "amb": "city",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（公园，一群猫）",
     "老猫王打量着它。",
     "七八只猫散在长椅底下，谁也不让谁的位置。",
     "它身上还带着巷子的味道。"
   ],
+  "beats_en": [
+    "(The park, a crowd of cats)",
+    "The old cat king sizes it up.",
+    "Seven or eight cats lie scattered under the bench, none yielding its place.",
+    "The alley still clings to its fur."
+  ],
   "choices": [
     {
       "text": "低头示弱",
+      "text_en": "Lower your head and submit",
       "hint": "不打架，也长不了威风",
+      "hint_en": "No fight, and no standing gained",
       "effects": {},
       "next": "s5_02"
     },
     {
       "text": "炸毛对峙",
+      "text_en": "Bristle and face it",
       "hint": "野性 +10",
+      "hint_en": "Wildness +10",
       "effects": {
         "vars": {"wild": 10}
       },

@@ -11,16 +11,25 @@
   "bgm": "town",
   "amb": "wind",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（猫群的接纳仪式）",
     "老猫王走过来，闻它的耳朵，又走开。",
     "谁也没出声。风把草屑吹过爪子。",
     "一起晒太阳。"
   ],
+  "beats_en": [
+    "(The pack's rite of acceptance)",
+    "The old cat king comes over, sniffs its ear, and walks away.",
+    "No one makes a sound. The wind blows grass clippings across its paws.",
+    "They sun themselves together."
+  ],
   "choices": [
     {
       "text": "融入",
+      "text_en": "Join them",
       "hint": "野性 +10（猫群开始听你的）",
+      "hint_en": "Wildness +10 (the pack begins to listen to you)",
       "effects": {
         "vars": {"wild": 10},
         "flags_add": ["cat_leader"]
@@ -29,7 +38,9 @@
     },
     {
       "text": "保持距离，睡在窗下的空调外机上",
+      "text_en": "Keep your distance, sleep on the AC unit under the window",
       "hint": "心软 +10",
+      "hint_en": "Heart +10",
       "effects": {
         "npc": {"heart": 10}
       },

@@ -13,16 +13,25 @@
   "amb": "city",
   "sfx": "car",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（路边，疾驰的货车）",
     "地面先开始抖。",
     "货车来了。",
     "喇叭声比车身先到。"
   ],
+  "beats_en": [
+    "(The roadside, a truck rushing past)",
+    "The ground trembles first.",
+    "The truck is coming.",
+    "The horn arrives before the truck itself."
+  ],
   "choices": [
     {
       "text": "奋力跳开",
+      "text_en": "Leap clear",
       "hint": "野性 +5",
+      "hint_en": "Wildness +5",
       "effects": {
         "vars": {"wild": 5}
       },
@@ -30,7 +39,9 @@
     },
     {
       "text": "愣住",
+      "text_en": "Freeze",
       "hint": "健康 -20",
+      "hint_en": "Health -20",
       "effects": {
         "vars": {"health": -20}
       },

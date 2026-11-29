@@ -13,6 +13,11 @@
     "清晨。",
     "纸箱空了。"
   ],
+  "beats_en": [
+    "(The camera does not move; the alley is empty)",
+    "Dawn.",
+    "The box is empty."
+  ],
   "choices": [],
   "next": "ending_demo"
 }

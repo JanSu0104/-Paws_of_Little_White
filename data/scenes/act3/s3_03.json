@@ -12,23 +12,34 @@
   "bgm": "warm",
   "amb": "purr",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（饱腹后的困意）",
     "第一次吃饱。",
     "肚子沉下来，眼皮也跟着沉。",
     "在哪里睡？"
   ],
+  "beats_en": [
+    "(Drowsy after a full meal)",
+    "Full for the first time.",
+    "Its belly feels heavy, and its eyelids follow.",
+    "Where to sleep?"
+  ],
   "choices": [
     {
       "text": "回纸箱",
+      "text_en": "Back to the box",
       "hint": "回雨里那个纸箱",
+      "hint_en": "Return to the box in the rain",
       "condition": "flags.shelter",
       "effects": {},
       "next": "s3_04"
     },
     {
       "text": "留在便利店后门",
+      "text_en": "Stay at the store's back door",
       "hint": "信任 +5",
+      "hint_en": "Trust +5",
       "effects": {
         "vars": {"trust": 5}
       },

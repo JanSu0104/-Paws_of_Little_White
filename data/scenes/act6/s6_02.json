@@ -12,9 +12,14 @@
   "bgm": "home",
   "amb": "rain",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（老奶奶的窗，亮着一盏小灯）",
     "粥的气味从缝里出来，雨被挡在外面。"
+  ],
+  "beats_en": [
+    "(The old woman's window, a small lamp burning)",
+    "The smell of porridge slips through the gap; the rain stays outside."
   ],
   "variants": {
     "trusted": {
@@ -22,6 +27,10 @@
       "beats": [
         "她认得它。",
         "一扇为你留的门。"
+      ],
+      "beats_en": [
+        "She knows it.",
+        "A door left open for you."
       ]
     },
     "untrusted": {
@@ -29,13 +38,19 @@
       "beats": [
         "她的手伸出来一半，又收回去。",
         "粮放在台阶上，人退到门后。"
+      ],
+      "beats_en": [
+        "Her hand reaches out halfway, then withdraws.",
+        "The food is set on the step; the person retreats behind the door."
       ]
     }
   },
   "choices": [
     {
       "text": "跳进去",
+      "text_en": "Jump in through the window",
       "hint": "她愿意带你回家",
+      "hint_en": "She is willing to take you home",
       "condition": "flags.trust_granny",
       "effects": {
         "flags_add": ["granny_adopted"]
@@ -44,7 +59,9 @@
     },
     {
       "text": "吃完回到街头",
+      "text_en": "Eat, then return to the street",
       "hint": "街头跟你有了默契",
+      "hint_en": "The street has learned your ways",
       "effects": {
         "flags_add": ["street_spirit"]
       },

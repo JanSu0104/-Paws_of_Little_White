@@ -13,11 +13,18 @@
   "amb": "night",
   "sfx": "steps",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "八点整，老位置三颗粮，还带一点汤。",
     "它等拖鞋声上了楼，才从空调外机后面绕出来。",
     "嚼得很响。谁也不用看谁。",
     "第七个夜晚，也是第一个不用抢的夜晚。"
+  ],
+  "beats_en": [
+    "At eight sharp, three kibbles in the usual spot, with a little gravy.",
+    "It waits for the slippers to climb the stairs, then slips out from behind the AC unit.",
+    "It chews loudly. Neither has to look at the other.",
+    "The seventh night, and the first one without a fight for food."
   ],
   "choices": [],
   "next": "ending_demo"

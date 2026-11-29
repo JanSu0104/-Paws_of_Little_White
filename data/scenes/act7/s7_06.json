@@ -11,11 +11,18 @@
   "bgm": "city",
   "amb": "city",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "老猫王走的时候没有回头。",
     "两只小的跟着它学怎么掀开垃圾桶的盖子。",
     "卷帘门拉起的那几十秒，它们会排成一列。",
     "雨来了，最里面那辆车底下是干的。"
+  ],
+  "beats_en": [
+    "The old cat king leaves without looking back.",
+    "Two young ones follow it, learning how to pry open the bin lids.",
+    "For the few seconds the shutter rolls up, they line up in a row.",
+    "When the rain comes, the ground under the furthest car is dry."
   ],
   "choices": [],
   "next": "ending_demo"

@@ -12,17 +12,28 @@
     "窗后的人看到它在猫群里的样子。",
     "手里的粮停在半空。"
   ],
+  "beats_en": [
+    "(That day he did not close the curtain)",
+    "The person behind the window sees it among the cats.",
+    "The food in his hand stops halfway."
+  ],
   "variants": {
     "leader": {
       "condition": "flags.cat_leader",
       "beats": [
         "他替它高兴。"
+      ],
+      "beats_en": [
+        "He is glad for it."
       ]
     },
     "loner": {
       "condition": "flags.!cat_leader",
       "beats": [
         "他有点失落。"
+      ],
+      "beats_en": [
+        "He feels a little lost."
       ]
     }
   },

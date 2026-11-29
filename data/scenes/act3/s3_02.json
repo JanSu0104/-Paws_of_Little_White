@@ -12,17 +12,28 @@
     "店员蹲下来，把肠放在地上。",
     "然后退后三步，看着它吃。"
   ],
+  "beats_en": [
+    "(Across the alley)",
+    "The clerk crouches and sets the sausage on the ground.",
+    "Then steps back three paces and watches it eat."
+  ],
   "variants": {
     "met_clerk": {
       "condition": "flags.met_clerk",
       "beats": [
         "楼上的窗也亮着。"
+      ],
+      "beats_en": [
+        "The window upstairs is lit too."
       ]
     },
     "no_clerk": {
       "condition": "flags.!met_clerk",
       "beats": [
         "巷口很安静。"
+      ],
+      "beats_en": [
+        "The alley mouth is quiet."
       ]
     }
   },

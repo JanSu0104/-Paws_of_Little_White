@@ -13,15 +13,23 @@
   "amb": "night",
   "sfx": "cat_food",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（便利店后门，24H 招牌暖光）",
     "地上有半根火腿肠。",
     "店里有人在收拾东西。"
   ],
+  "beats_en": [
+    "(The back door of a convenience store, warm light from the 24H sign)",
+    "Half a sausage lies on the ground.",
+    "Someone inside is tidying up."
+  ],
   "choices": [
     {
       "text": "小心靠近",
+      "text_en": "Approach carefully",
       "hint": "信任 +15，心软 +10（店员记住了你）",
+      "hint_en": "Trust +15, Heart +10 (the clerk remembers you)",
       "effects": {
         "vars": {"trust": 15},
         "npc": {"heart": 10},
@@ -31,7 +39,9 @@
     },
     {
       "text": "绕开",
+      "text_en": "Walk around it",
       "hint": "野性 +5",
+      "hint_en": "Wildness +5",
       "effects": {
         "vars": {"wild": 5}
       },

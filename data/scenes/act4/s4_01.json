@@ -13,15 +13,23 @@
   "amb": "city",
   "sfx": "cat_loud",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "（街角，一只没拴绳的大狗）",
     "恶犬拦路。",
     "它盯着它。"
   ],
+  "beats_en": [
+    "(A street corner, a big dog off its leash)",
+    "A vicious dog blocks the way.",
+    "It stares at the dog."
+  ],
   "choices": [
     {
       "text": "拼命逃跑",
+      "text_en": "Run for your life",
       "hint": "体力 -15，野性 +5",
+      "hint_en": "Stamina -15, Wildness +5",
       "effects": {
         "vars": {"stamina": -15, "wild": 5}
       },
@@ -29,7 +37,9 @@
     },
     {
       "text": "躲进车底",
+      "text_en": "Hide under a car",
       "hint": "健康 -5",
+      "hint_en": "Health -5",
       "effects": {
         "vars": {"health": -5}
       },
@@ -37,7 +47,9 @@
     },
     {
       "text": "退到窗下叫了一声",
+      "text_en": "Retreat under the window and cry out",
       "hint": "心软 +12（窗里的人听见了）",
+      "hint_en": "Heart +12 (heard from inside the window)",
       "effects": {
         "npc": {"heart": 12}
       },

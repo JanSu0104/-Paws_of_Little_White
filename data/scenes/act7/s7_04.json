@@ -13,11 +13,18 @@
   "amb": "wind",
   "sfx": "cat_loud",
   "speaker": "小白",
+  "speaker_en": "Xiaobai",
   "beats": [
     "叫完之后，喉咙里留着一点冷空气。",
     "背后那扇缝没关严，风一吹就响。",
     "它数着台阶往下走，数到第七级回头看了一眼。",
     "玻璃上那小块雾，慢慢消掉了。"
+  ],
+  "beats_en": [
+    "After the cry, a little cold air stays in its throat.",
+    "The gap behind is not shut tight; the wind makes it sing.",
+    "It counts the steps down, and at the seventh it looks back once.",
+    "The small patch of fog on the glass slowly fades."
   ],
   "choices": [],
   "next": "ending_demo"
