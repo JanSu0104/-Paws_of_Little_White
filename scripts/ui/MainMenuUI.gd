@@ -5,6 +5,10 @@ const SETTINGS_PATH := "res://scenes/settings.tscn"
 const SAVE_LOAD_PATH := "res://scenes/save_load.tscn"
 const GALLERY_PATH := "res://scenes/ending_gallery.tscn"
 
+## 主菜单现在压在全屏封面上：按钮必须自带不透明底 + 白框（默认主题是半透明灰，
+## 封面会从按钮里透出来）。样式与选项按钮同一份，避免两套像素框各改各的。
+const SceneStyles := preload("res://scripts/scenes/SceneController.gd")
+
 @onready var start_button: Button = $VBox/StartButton
 @onready var load_button: Button = $VBox/LoadButton
 @onready var gallery_button: Button = $VBox/GalleryButton
@@ -28,6 +32,7 @@ func _ready() -> void:
 
 	_relabel()
 	_apply_fonts()
+	_style_buttons()
 	_refresh_load_state()
 	# Keyboard and gamepad users can reach the buttons without hunting with the mouse.
 	start_button.grab_focus()
@@ -50,6 +55,18 @@ func _apply_fonts() -> void:
 	version_label.add_theme_font_size_override("font_size", SettingsManager.font_px("hud"))
 	for button in [start_button, load_button, gallery_button, settings_button, quit_button]:
 		button.add_theme_font_size_override("font_size", SettingsManager.font_px("button"))
+
+
+func _style_buttons() -> void:
+	for button in [start_button, load_button, gallery_button, settings_button, quit_button]:
+		(button as Button).add_theme_stylebox_override("normal",
+			SceneStyles.choice_style(SceneStyles.CHOICE_FILL, SceneStyles.CHOICE_BORDER))
+		(button as Button).add_theme_stylebox_override("hover",
+			SceneStyles.choice_style(SceneStyles.CHOICE_FILL_HOVER, SceneStyles.CHOICE_BORDER))
+		(button as Button).add_theme_stylebox_override("pressed",
+			SceneStyles.choice_style(SceneStyles.CHOICE_FILL_PRESSED, SceneStyles.CHOICE_BORDER))
+		(button as Button).add_theme_stylebox_override("focus",
+			SceneStyles.choice_style(SceneStyles.CHOICE_FILL_HOVER, SceneStyles.CHOICE_BORDER))
 
 
 func _on_setting_changed(key: String) -> void:

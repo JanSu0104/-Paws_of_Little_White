@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://cwjnieid4hwsf"]
+[gd_scene load_steps=3 format=3 uid="uid://cwjnieid4hwsf"]
 
 [ext_resource type="Script" path="res://scripts/ui/MainMenuUI.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/main_menu_cover.png" id="2"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -20,35 +21,42 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.09, 0.08, 0.12, 1)
 
+[node name="CoverImage" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+expand_mode = 1
+stretch_mode = 6
+texture = ExtResource("2")
+
 [node name="TitleLabel" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -440.0
-offset_top = 104.0
-offset_right = 440.0
-offset_bottom = 176.0
-grow_horizontal = 2
+offset_left = 64.0
+offset_top = 88.0
+offset_right = 780.0
+offset_bottom = 160.0
 theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
+theme_override_colors/font_outline_color = Color(0.07, 0.06, 0.16, 1)
+theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 48
 text = "小白：流浪猫生存物语"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
 [node name="SubtitleLabel" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -440.0
-offset_top = 184.0
-offset_right = 440.0
-offset_bottom = 228.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(0.7, 0.65, 0.6, 0.9)
+offset_left = 64.0
+offset_top = 168.0
+offset_right = 780.0
+offset_bottom = 212.0
+theme_override_colors/font_color = Color(0.88, 0.83, 0.75, 1)
+theme_override_colors/font_outline_color = Color(0.07, 0.06, 0.16, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 24
 text = "七日 · 九种归宿"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
 [node name="VBox" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -57,9 +65,9 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -280.0
+offset_left = 20.0
 offset_top = -60.0
-offset_right = 280.0
+offset_right = 580.0
 offset_bottom = 324.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -97,18 +105,17 @@ text = "退出"
 
 [node name="VersionLabel" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
+anchors_preset = 2
 anchor_top = 1.0
-anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -240.0
+offset_left = 16.0
 offset_top = -52.0
-offset_right = -16.0
+offset_right = 240.0
 offset_bottom = -16.0
-grow_horizontal = 0
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.55, 0.5, 0.45, 0.8)
+theme_override_colors/font_color = Color(0.92, 0.88, 0.84, 1)
+theme_override_colors/font_outline_color = Color(0.07, 0.06, 0.16, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 24
 text = "v1.5"
-horizontal_alignment = 2
+horizontal_alignment = 0
