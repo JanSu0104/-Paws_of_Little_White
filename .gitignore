@@ -62,3 +62,6 @@ __pycache__/
 # 作者手动出的 AI 源图（Qwen-Image-2512，19×2 个变体）。
 # 目录里有 .gdignore，Godot 不导入、不打包；源图不是仓库内容。
 ai素材/
+
+# 开源发布副本（独立 git 仓库，自带历史；Godot 会跳过 . 开头的目录，不会被二次导入）
+.opensource/
