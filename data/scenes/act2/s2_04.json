@@ -5,7 +5,8 @@
   "day": 2,
   "time": "夜",
   "bg": "window_interior_night",
-  "visual": "📺",
+  "bgm": "rain",
+  "amb": "rain",
   "speaker": "",
   "beats": [
     "（夜视画面发绿，全是雪花点）",

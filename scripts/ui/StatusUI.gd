@@ -52,6 +52,9 @@ func _build_rows() -> void:
 		var caption := Label.new()
 		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		caption.add_theme_color_override("font_color", row.color)
+		# The caption and its bar sit on one optical centre line: the label centres its text in
+		# the row, and the bar shrinks to BAR_SIZE instead of filling the row's full height.
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line.add_child(caption)
 		_captions.append(caption)
 
@@ -61,6 +64,7 @@ func _build_rows() -> void:
 		bar.show_percentage = false
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.custom_minimum_size = BAR_SIZE
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.add_theme_stylebox_override("fill", _fill_style(row.color))
 		bar.add_theme_stylebox_override("background", _fill_style(Color(0, 0, 0, 0.45)))
 		line.add_child(bar)
@@ -86,7 +90,37 @@ func _refresh_all(_a: Variant = null, _b: Variant = null, _c: Variant = null) ->
 		caption.add_theme_font_size_override("font_size", px)
 		(_bars[i] as ProgressBar).value = clampf(float(value), 0.0, 100.0)
 	# "Stamina 100" is wider than "体力 100", so the bars give up width instead of the panel.
+	_align_captions()
 	_fit_bars()
+
+
+## One caption column width for all five rows. 「健康 100」 is a digit wider than 「野性 30」, and
+## with auto width the right column's bars started at two different x values - the author asked
+## for the five bars to read as one grid (2026-11-29 「这五根条与文字中间对齐保持规整」). Measuring
+## the widest rendered caption keeps the English labels handled by the same rule; _fit_bars()
+## then gives up bar width, not alignment, when the grid would outgrow the panel.
+func _align_captions() -> void:
+	var widest := 0.0
+	for caption in _captions:
+		var label := caption as Label
+		var font: Font = label.get_theme_font("font")
+		var px: int = label.get_theme_font_size("font_size")
+		widest = maxf(widest, font.get_string_size(
+			label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x)
+	for caption in _captions:
+		(caption as Control).custom_minimum_size.x = widest
+
+
+## The five rows as the layout actually placed them, caption and bar rects together. ui_check and
+## playtest assert the one centre line and the column x from these instead of recomputing them.
+func row_rects() -> Array:
+	var rows: Array = []
+	for i in _captions.size():
+		rows.append({
+			"caption": (_captions[i] as Control).get_global_rect(),
+			"bar": (_bars[i] as Control).get_global_rect(),
+		})
+	return rows
 
 
 ## Latin labels are wider than CJK ones at the same font size, so the bars give up width rather

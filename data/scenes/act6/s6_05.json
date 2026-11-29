@@ -5,7 +5,8 @@
   "day": 7,
   "time": "清晨",
   "bg": "alley_dawn",
-  "visual": "📦",
+  "bgm": "decision",
+  "amb": "city",
   "speaker": "",
   "beats": [
     "（机位不动，巷子里没有人）",

@@ -32,27 +32,10 @@ const STRING_PATTERN := "\"([^\"]*)\""
 ## draw 窗 but not "A" would break the language switch just as loudly.
 const MIN_CODEPOINT := 0x21
 
-## Scene `visual` values are art placeholders - emoji, until real sprites replace them - and no
-## CJK font draws emoji. They are bucketed by where they come from rather than by a hardcoded
-## character list, so the exemption cannot outlive the field it describes: text that moves into
-## a beat, a choice or an i18n key becomes mandatory on the same commit.
-const VISUAL_DIR := "res://data/scenes"
-const VISUAL_KEY := "visual"
-
-## Ranges that are pictographic rather than writing. Used only to label the report.
-const EMOJI_RANGES := [
-	[0x1F000, 0x1FAFF],
-	[0x2600, 0x27BF],
-	[0x2B00, 0x2BFF],
-	[0xFE00, 0xFE0F],
-]
-
-
-static func is_emoji(cp: int) -> bool:
-	for r in EMOJI_RANGES:
-		if cp >= int(r[0]) and cp <= int(r[1]):
-			return true
-	return false
+## There is no exemption any more. Scene `visual` used to hold emoji - art placeholders no CJK
+## font can draw - and they were bucketed by where they came from so the exemption could not
+## outlive the field. The icon pass replaced all 15 of them with pixel files, so the field now
+## holds ASCII slugs and every pictograph left in player-readable text is a genuine gap.
 
 
 static func _walk(dir: String, out: PackedStringArray) -> void:
@@ -79,7 +62,7 @@ static func _add(out: Dictionary, text: String, source: String) -> void:
 			out[cp] = source
 
 
-## Returns {"text": codepoint -> file, "visual": codepoint -> file}.
+## Codepoints the player can read -> the file they came from.
 static func collect() -> Dictionary:
 	var files := PackedStringArray()
 	for dir in TEXT_DIRS:
@@ -87,7 +70,6 @@ static func collect() -> Dictionary:
 	var rx := RegEx.new()
 	rx.compile(STRING_PATTERN)
 	var text_cps := {}
-	var visual_cps := {}
 	for path in files:
 		var text := String(FileAccess.get_file_as_string(path))
 		if path.get_extension() == "gd":
@@ -100,7 +82,6 @@ static func collect() -> Dictionary:
 		if parsed == null:
 			_add(text_cps, text, path)
 			continue
-		var placeholder_here := path.begins_with(VISUAL_DIR)
 		var stack: Array = [parsed]
 		while not stack.is_empty():
 			var node = stack.pop_back()
@@ -110,17 +91,14 @@ static func collect() -> Dictionary:
 					if value is Dictionary or value is Array:
 						stack.append(value)
 					elif value is String:
-						if placeholder_here and String(key) == VISUAL_KEY:
-							_add(visual_cps, String(value), path)
-						else:
-							_add(text_cps, String(value), path)
+						_add(text_cps, String(value), path)
 			elif node is Array:
 				for child in node:
 					if child is Dictionary or child is Array:
 						stack.append(child)
 					elif child is String:
 						_add(text_cps, String(child), path)
-	return {"text": text_cps, "visual": visual_cps}
+	return text_cps
 
 
 static func font_from_path(path: String) -> Font:
@@ -134,31 +112,25 @@ static func font_from_path(path: String) -> Font:
 
 ## Codepoints the rasteriser cannot draw. `size_ok` is the second opinion: a font that claims a
 ## glyph but hands back a 0x0 cell is lying, and the player sees a box either way.
-static func missing(font: Font, cps: Dictionary) -> Dictionary:
+static func missing(font: Font, cps: Dictionary) -> PackedStringArray:
 	var supported := font.get_supported_chars()
-	var out := {}
-	for bucket in ["text", "visual"]:
-		var bad := PackedStringArray()
-		var source: Dictionary = cps[bucket]
-		for cp in source.keys():
-			var code := int(cp)
-			if code < MIN_CODEPOINT:
-				continue
-			var has: bool = font.has_char(code)
-			var cell: Vector2i = font.get_char_size(code, 16)
-			if has and cell.x > 0 and supported.contains(String.chr(code)):
-				continue
-			bad.append(String.chr(code))
-		out[bucket] = bad
-	return out
+	var bad := PackedStringArray()
+	for cp in cps.keys():
+		var code := int(cp)
+		if code < MIN_CODEPOINT:
+			continue
+		var has: bool = font.has_char(code)
+		var cell: Vector2i = font.get_char_size(code, 16)
+		if has and cell.x > 0 and supported.contains(String.chr(code)):
+			continue
+		bad.append(String.chr(code))
+	return bad
 
 
 ## Returns the process exit code: 0 when no readable glyph is missing.
 static func report(paths: PackedStringArray) -> int:
 	var cps := collect()
-	var text_count: int = (cps["text"] as Dictionary).size()
-	var visual_count: int = (cps["visual"] as Dictionary).size()
-	print("text_codepoints=", text_count, " placeholder_codepoints=", visual_count)
+	print("text_codepoints=", cps.size())
 	var bad := 0
 	for path in paths:
 		var font := font_from_path(path)
@@ -166,18 +138,14 @@ static func report(paths: PackedStringArray) -> int:
 			print("FONT UNREADABLE ", path)
 			bad += 1
 			continue
-		var r := missing(font, cps)
-		var text: PackedStringArray = r["text"]
-		var visual: PackedStringArray = r["visual"]
+		var gaps := missing(font, cps)
 		var kb := int(float(FileAccess.get_file_as_bytes(path).size()) / 1024.0)
 		print("---")
 		print(path, " kb=", kb, " supported=", font.get_supported_chars().length(),
-			" missing_text=", text.size(), " missing_placeholder=", visual.size())
-		if not text.is_empty():
-			print("  MISSING TEXT: ", "".join(text))
+			" missing_text=", gaps.size())
+		if not gaps.is_empty():
+			print("  MISSING TEXT: ", "".join(gaps))
 			bad += 1
-		if not visual.is_empty():
-			print("  MISSING SCENE-VISUAL PLACEHOLDERS (emoji, art pending): ", "".join(visual))
 	return 0 if bad == 0 else 1
 
 

@@ -135,6 +135,7 @@ func _write(slot: int) -> void:
 		_say(SettingsManager.t("save.done") % slot)
 	else:
 		_say(SettingsManager.t("save.failed"))
+		AudioManager.play_sfx("ui_error")
 	rebuild()
 
 
@@ -142,6 +143,7 @@ func _read(slot: int) -> void:
 	var ok := StateManager.load_auto_save() if slot == AUTO_SLOT else StateManager.load_game(slot)
 	if not ok:
 		_say(SettingsManager.t("save.nothing"))
+		AudioManager.play_sfx("ui_error")
 		return
 	_pending_slot = 0
 	_say(SettingsManager.t("save.loaded") % slot if slot > 0 else SettingsManager.t("save.autosaved"))

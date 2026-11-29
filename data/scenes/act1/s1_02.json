@@ -5,7 +5,7 @@
   "day": 1,
   "time": "傍晚",
   "bg": "window_interior",
-  "visual": "🪟",
+  "bgm": "sad",
   "speaker": "",
   "beats": [
     "（屋里比外面暗）",

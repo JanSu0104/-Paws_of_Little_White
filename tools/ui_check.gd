@@ -15,16 +15,24 @@ extends Node
 const BASE_SIZE := Vector2i(1280, 720)
 const MAX_FONT := 60
 const MIN_FONT := 24
-# The scene "visual" placeholder is a large emoji, not body text.
-const FONT_SIZE_EXCEPTIONS := ["VisualLabel"]
-const VISUAL_FONT_CAP := 120
+## The illustration row of the template: the band between the HUD and the text columns where 小白
+## stands. It used to be read off `VisualLabel`, which spanned it; the sprite box is placed by
+## `SceneController.cat_rect()`, so the band is stated here and every stage/depth is checked
+## against it.
+const ILLUSTRATION_BAND := Rect2(0.0, 200.0, 1280.0, 256.0)
+## What sits below that row (dialogue text top, choice panel top by choice count) is stated once
+## in SceneController.cat_bottom_limit(), which the static pass and the live rect check below
+## both call - a scene's `offset` may lower 小白 onto its ground line, but never into either.
 ## Every size has to be a whole multiple of the pixel font's design grid, which
 ## SettingsManager.FONT_GRID states once and both sweeps below read. Measured in
 ## tools/font_grid_probe.tscn: on the grid a stem is one uniform width (36px -> 79% of runs exactly
 ## 3px), off it the rasterizer alternates (32px -> 61% 3px, 17% 2px) and the reader calls that 糊.
 
 const SceneControllerScript := preload("res://scripts/scenes/SceneController.gd")
+const AudioManagerScript := preload("res://scripts/core/AudioManager.gd")
 const FontCoverage := preload("res://tools/font_coverage.gd")
+const BgTone := preload("res://tools/bg_tone_check.gd")
+const SpriteProcess := preload("res://tools/sprite_process.gd")
 
 const SETTINGS_PANEL := "res://scenes/settings.tscn"
 const PAUSE_PANEL := "res://scenes/pause_menu.tscn"
@@ -35,10 +43,12 @@ const GALLERY_PANEL := "res://scenes/ending_gallery.tscn"
 ## carrying text. Everything else that is a background has to be opaque (see _test_panel_opacity).
 const WASH_NODES := ["EchoOverlay"]
 
-## The four singletons the whole codebase assumes. Renaming or dropping one is exactly the
+## The five singletons the whole codebase assumes. Renaming or dropping one is exactly the
 ## class of mistake that leaves the game running with nothing visibly broken. EventBus was a
 ## fifth that nobody subscribed to; deleting it is fine, re-adding it would need a reason.
-const AUTOLOADS := ["GameManager", "StateManager", "DataLoader", "SettingsManager"]
+## AudioManager is last because it starts the menu theme and reads the buses SettingsManager
+## already configured.
+const AUTOLOADS := ["GameManager", "StateManager", "DataLoader", "SettingsManager", "AudioManager"]
 
 ## Probe file for the save round-trip. Deliberately not a player slot or the autosave file:
 ## running this gate must never destroy someone's progress.
@@ -98,6 +108,7 @@ func _ready() -> void:
 	await _test_export_presets()
 	await _test_scripts_parse()
 	await _test_autoloads()
+	await _test_audio_assets()
 	await _test_pixel_scale_policy()
 	await _test_settings_model()
 	await _test_i18n()
@@ -112,6 +123,8 @@ func _ready() -> void:
 	await _test_main_menu()
 	await _test_template_scene()
 	await _test_panel_opacity()
+	await _test_bg_grid()
+	await _test_bg_tone()
 	await _test_font_capacity()
 	await _test_font_coverage()
 	await _test_font_raster()
@@ -222,7 +235,7 @@ func _test_export_presets() -> void:
 	# The gate is .gdignore (importer), not exclude_filter (packer): once Godot has an .import for a
 	# file, export_filter="all_resources" puts it in every pck even if no scene loads it. Four folders
 	# hold images that are not game assets - the exports, the studio upload package, the design docs
-	# (a 1 MB promo poster) and the 6x sprite previews.
+	# (a 1 MB promo poster) and the review contact sheet under assets/sprites/.
 	var gated := {
 		"res://exports": "exports/.gdignore",
 		"res://publish": "publish/.gdignore",
@@ -236,6 +249,12 @@ func _test_export_presets() -> void:
 		var stray: Array = _collect_files(dir, ["import"])
 		var stray_text := ", ".join(PackedStringArray(stray))
 		expect(stray.is_empty(), "%s were imported as resources: %s" % [dir, stray_text])
+
+	# 上面那张表是手写的，所以「新加了一个 preview 目录、门禁没跟着加」是真实发生过的形状：
+	# 审阅图照样进包，只是没人报警。这里反过来从磁盘查，表漏一行就红。
+	for found in _preview_dirs("res://assets"):
+		expect(gated.has(found),
+			"%s 是审阅图目录但不在 .gdignore 名单里——它会被打进每个平台的 pck" % found)
 
 
 func _test_scripts_parse() -> void:
@@ -263,6 +282,117 @@ func _test_autoloads() -> void:
 			var global_name := script.get_global_name()
 			expect(global_name != singleton,
 				"autoload script %s declares 'class_name %s' which hides the singleton" % [path, singleton])
+
+
+## Audio is data: 15 BGM + 5 ambience layers + 10 one-shots, all named from JSON and played by
+## AudioManager. These are the failures that never print an error - a renamed file silently
+## stops the music, a lost `loop=true` import plays a track once and then goes quiet, and a
+## sound nobody references is the `visual` field all over again.
+func _test_audio_assets() -> void:
+	for bus in ["BGM", "SFX"]:
+		expect(AudioServer.get_bus_index(String(bus)) != -1, "音频总线 '%s' 不存在" % bus)
+
+	var bgm: Dictionary = AudioManagerScript.BGM_TRACKS
+	var amb: Dictionary = AudioManagerScript.AMBIENCE_TRACKS
+	var sfx: Dictionary = AudioManagerScript.SFX_TRACKS
+
+	for id in bgm:
+		_check_audio_file(AudioManagerScript.BGM_DIR, String(bgm[id]), true, "BGM '%s'" % id)
+	for id in amb:
+		_check_audio_file(AudioManagerScript.SFX_DIR, String(amb[id]), true, "环境音 '%s'" % id)
+	for id in sfx:
+		_check_audio_file(AudioManagerScript.SFX_DIR, String(sfx[id]), false, "音效 '%s'" % id)
+
+	expect(_ogg_names(AudioManagerScript.BGM_DIR).size() == bgm.size(),
+		"audio/bgm 里的 ogg 数量与 BGM_TRACKS 不一致，有多余或漏登记的曲目")
+	expect(_ogg_names(AudioManagerScript.SFX_DIR).size() == amb.size() + sfx.size(),
+		"audio/sfx 里的 ogg 数量与 AMBIENCE_TRACKS + SFX_TRACKS 不一致")
+	for file_name in _ogg_names(AudioManagerScript.BGM_DIR):
+		expect(bgm.values().has(file_name.get_basename()), "audio/bgm/%s 没有登记在 BGM_TRACKS" % file_name)
+	for file_name in _ogg_names(AudioManagerScript.SFX_DIR):
+		expect(amb.values().has(file_name.get_basename()) or sfx.values().has(file_name.get_basename()),
+			"audio/sfx/%s 没有登记在 AMBIENCE_TRACKS / SFX_TRACKS" % file_name)
+
+	# Every declared track has to be reachable: menu music comes from MainMenuUI, UI sounds from
+	# AudioManager's button hook, the rest from the scene and ending JSON.
+	var used_bgm := {"menu": true}
+	var used_amb := {}
+	var used_sfx := {}
+	var ending_moods := {}
+	for scene_key in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_key]
+		var scene_bgm := String(entry.get("bgm", ""))
+		expect(scene_bgm != "", "%s 没有 bgm——每一场都必须指定曲目" % String(scene_key))
+		expect(bgm.has(scene_bgm), "%s 的 bgm '%s' 不在 BGM_TRACKS 里" % [String(scene_key), scene_bgm])
+		used_bgm[scene_bgm] = true
+		if entry.has("amb"):
+			var amb_id := String(entry.get("amb", ""))
+			expect(amb.has(amb_id), "%s 的 amb '%s' 不在 AMBIENCE_TRACKS 里" % [String(scene_key), amb_id])
+			used_amb[amb_id] = true
+		if entry.has("sfx"):
+			var scene_sfx := String(entry.get("sfx", ""))
+			expect(sfx.has(scene_sfx), "%s 的 sfx '%s' 不在 SFX_TRACKS 里" % [String(scene_key), scene_sfx])
+			used_sfx[scene_sfx] = true
+
+	for ending_value in GameManager.endings_data:
+		var ending: Dictionary = ending_value
+		var eid := String(ending.get("id", ""))
+		var ending_bgm := String(ending.get("bgm", ""))
+		expect(ending_bgm != "", "结局 '%s' 没有 bgm" % eid)
+		expect(bgm.has(ending_bgm), "结局 '%s' 的 bgm '%s' 不在 BGM_TRACKS 里" % [eid, ending_bgm])
+		used_bgm[ending_bgm] = true
+		ending_moods[ending_bgm] = true
+	expect(ending_moods.size() >= 5,
+		"9 个结局只用了 %d 首不同曲目——重要结局要有明显的情绪区别" % ending_moods.size())
+
+	for id in bgm:
+		expect(used_bgm.has(String(id)), "BGM '%s' 没有任何场景或结局播放它" % id)
+	for id in amb:
+		expect(used_amb.has(String(id)), "环境音 '%s' 没有任何场景使用" % id)
+	for id in sfx:
+		expect(used_sfx.has(String(id)) or String(id) in AudioManagerScript.CODE_SFX_IDS,
+			"音效 '%s' 既不在场景数据里也不被代码引用" % id)
+
+	# The licence document is the only place a track's author, source page and licence live;
+	# if it drifts from the files, the nine-field record is no longer true for some of them.
+	var doc := FileAccess.get_file_as_string("res://docs/音频素材与授权.md")
+	expect(doc != "", "docs/音频素材与授权.md 读不到，授权记录缺失")
+	if doc != "":
+		for id in bgm:
+			expect(doc.contains("audio/bgm/" + String(bgm[id]) + AudioManagerScript.AUDIO_EXT),
+				"授权文档没有登记 audio/bgm/%s%s" % [bgm[id], AudioManagerScript.AUDIO_EXT])
+		for id in amb:
+			expect(doc.contains("audio/sfx/" + String(amb[id]) + AudioManagerScript.AUDIO_EXT),
+				"授权文档没有登记 audio/sfx/%s%s" % [amb[id], AudioManagerScript.AUDIO_EXT])
+		for id in sfx:
+			expect(doc.contains("audio/sfx/" + String(sfx[id]) + AudioManagerScript.AUDIO_EXT),
+				"授权文档没有登记 audio/sfx/%s%s" % [sfx[id], AudioManagerScript.AUDIO_EXT])
+
+
+func _check_audio_file(dir: String, file_name: String, should_loop: bool, label: String) -> void:
+	var path := dir + file_name + AudioManagerScript.AUDIO_EXT
+	var stream := load(path)
+	expect(stream != null, "%s 的文件不存在或未导入：%s" % [label, path])
+	if stream == null:
+		return
+	var ogg := stream as AudioStreamOggVorbis
+	expect(ogg != null, "%s 不是 OGG Vorbis：%s" % [label, path])
+	if ogg == null:
+		return
+	var want := "true" if should_loop else "false"
+	var message := "%s 的 loop 应为 %s（丢了 import 设置就只播一遍）：%s" % [label, want, path]
+	expect(ogg.loop == should_loop, message)
+
+
+func _ogg_names(dir: String) -> Array:
+	var names: Array = []
+	var folder := DirAccess.open(dir)
+	if folder == null:
+		return names
+	for file_name in folder.get_files():
+		if file_name.ends_with(".ogg"):
+			names.append(file_name)
+	return names
 
 
 ## The scaling policy is what makes 2K show 2x and 4K 3x. Assert the numbers, because a stray
@@ -457,16 +587,15 @@ func _test_settings_model() -> void:
 		expect(got == case[2], "_clamp_value('%s', %s) gave %s, expected %s" % [case[0], str(case[1]), str(got), str(case[2])])
 
 	# The value tables the panel walks must all be usable.
-	for bound in [MIN_FONT, MAX_FONT, VISUAL_FONT_CAP]:
+	for bound in [MIN_FONT, MAX_FONT]:
 		expect(bound % SettingsManager.FONT_GRID == 0,
 			"the font band itself is off-grid (%d); it would demand a size the font cannot draw evenly" % bound)
 	for step in SettingsManager.FONT_STEPS:
 		expect(SettingsManager.FONT_TABLE.has(step), "FONT_TABLE has no '%s' step" % step)
 		var table: Dictionary = SettingsManager.FONT_TABLE[step]
-		for kind in ["title", "speaker", "body", "button", "hud", "dense", "meta", "visual"]:
+		for kind in ["title", "speaker", "body", "button", "hud", "dense", "meta"]:
 			var px: int = int(table.get(kind, 0))
-			var cap := VISUAL_FONT_CAP if kind == "visual" else MAX_FONT
-			expect(px >= MIN_FONT and px <= cap, "%s/%s is %d, outside %d-%d" % [step, kind, px, MIN_FONT, cap])
+			expect(px >= MIN_FONT and px <= MAX_FONT, "%s/%s is %d, outside %d-%d" % [step, kind, px, MIN_FONT, MAX_FONT])
 			expect(px % SettingsManager.FONT_GRID == 0,
 				"%s/%s is %d px, not a multiple of the font's %dpx grid" % [step, kind, px, SettingsManager.FONT_GRID])
 		# large is the step that has historically overflowed the panels; keep it ordered.
@@ -647,6 +776,13 @@ func _action_has_key(action: String, keycode: int) -> bool:
 # --------------------------------------------------------------------------- save files
 
 func _test_save_files() -> void:
+	# The version stamped into a save file is copied from state.meta.version and never validated on
+	# load, so a wrong one produces no error - only saves that claim to come from the previous
+	# release. Raising GAME_VERSION without raising this is the drift nobody would notice.
+	expect(String(GameManager.state.meta.version) == GameManager.GAME_VERSION,
+		"state.meta.version '%s' != GAME_VERSION '%s' - saves would be stamped with the wrong release"
+		% [String(GameManager.state.meta.version), GameManager.GAME_VERSION])
+
 	# 1-based slot paths: an earlier draft looped 0..MAX and read the wrong file.
 	expect(StateManager._path(1) == "user://save_slot_1.json", "slot 1 writes to '%s'" % StateManager._path(1))
 	expect(StateManager._path(StateManager.MAX_SAVE_SLOTS).ends_with("5.json"),
@@ -1120,10 +1256,13 @@ func _test_field_consumers() -> void:
 			"background_path('%s') 没有拒绝，res:// 路径可以被数据文件拼走" % String(bad))
 
 
-## `pose` is only a direction if three things line up: every cat-camera scene declares one, no echo
-## scene carries one (she is not in those shots), and each declared name is a file that exists.
-## The last pair matters most: cat_sprite_path() returns "" for an unknown name and set_cat_sprite()
-## hides the node for a missing file, so a typo makes 小白 vanish without a single error line.
+## 小白 is only really directed if three things line up: every cat-camera scene declares `pose`,
+## `stage` and `depth`, no echo scene carries any of them (she is not in those shots), and each
+## declared name maps to a real file or a real rect. The last part matters most: an unknown pose
+## makes her vanish and an unknown stage or depth collapses the box to zero - neither of which
+## prints a single error line. A scene may also carry a landing `offset` [dx, dy]; it must stay
+## two whole pixels and inside this column's usable band (under the HUD, above the text/panel,
+## via SceneController.cat_bottom_limit() - the same limit tools/playtest.gd enforces live).
 func _test_cat_poses() -> void:
 	var declared := {}
 	for scene_id in GameManager.scenes_data:
@@ -1136,9 +1275,63 @@ func _test_cat_poses() -> void:
 				"%s: pose '%s' 不在 %s 里，小白会整个消失"
 				% [String(scene_id), pose, ", ".join(SceneControllerScript.CAT_POSES)])
 			declared[pose] = true
+			for field in ["stage", "depth"]:
+				var value := String(entry.get(field, ""))
+				var table := SceneControllerScript.CAT_STAGES if field == "stage" else SceneControllerScript.CAT_DEPTHS
+				var allowed := PackedStringArray()
+				for key in table:
+					allowed.append(String(key))
+				expect(value != "", "%s: cat 视角却没有 %s——没有默认站位，空框就是把小白收没了"
+					% [String(scene_id), field])
+				expect(table.has(value), "%s: %s '%s' 不在 %s 里，cat_rect() 会给一个零号框"
+					% [String(scene_id), field, value, ", ".join(allowed)])
+			var offset := Vector2i.ZERO
+			if entry.has("offset"):
+				var raw: Variant = entry.get("offset")
+				var shape_ok: bool = raw is Array and (raw as Array).size() == 2
+				if shape_ok:
+					for v in (raw as Array):
+						shape_ok = shape_ok and (v is int or (v is float and float(v) == floorf(float(v))))
+				expect(shape_ok, "%s: offset 必须是两个整数像素 [dx, dy]，现在是 %s——坏了会静默落回零偏移，人就没被挪"
+					% [String(scene_id), str(raw)])
+				offset = SceneControllerScript.cat_offset(raw)
+			var box: Rect2 = SceneControllerScript.cat_rect(
+				String(entry.get("stage", "")), String(entry.get("depth", "")), offset)
+			if box.size.x > 0.0:
+				var limit := SceneControllerScript.cat_bottom_limit(box, (entry.get("choices", []) as Array).size())
+				expect(box.position.y >= ILLUSTRATION_BAND.position.y - 0.5,
+					"%s: 小白框顶 y=%.0f 高过插画带 %.0f——offset 把她推进 HUD 行了"
+					% [String(scene_id), box.position.y, ILLUSTRATION_BAND.position.y])
+				expect(box.end.y <= limit + 0.5,
+					"%s: 小白脚底 y=%.0f 低于这一列的下限 %.0f——offset 压到对白文字或选项板了"
+					% [String(scene_id), box.end.y, limit])
 		else:
-			expect(not entry.has("pose"),
-				"%s: 回照视角（cam=%s）不该有 pose，小白不参与这些画面" % [String(scene_id), cam])
+			for field in ["pose", "stage", "depth", "offset"]:
+				expect(not entry.has(field),
+					"%s: 回照视角（cam=%s）不该有 %s，小白不参与这些画面" % [String(scene_id), cam, field])
+	# The table itself, since both the view and the layout gate below read it: the three columns are
+	# 320 apart so a 192px box never straddles two of them, and every box sits inside the
+	# illustration band with the feet on or above the ground line the band was drawn for.
+	for stage in SceneControllerScript.CAT_STAGES:
+		for depth in SceneControllerScript.CAT_DEPTHS:
+			var rect: Rect2 = SceneControllerScript.cat_rect(String(stage), String(depth))
+			expect(ILLUSTRATION_BAND.encloses(rect),
+				"cat_rect(%s, %s) = %s 出了插画带 %s——出了带就是压 HUD 或者压文字"
+				% [stage, depth, str(rect), str(ILLUSTRATION_BAND)])
+			expect(is_equal_approx(float(SceneControllerScript.CAT_STAGES[stage]), rect.get_center().x)
+				and is_equal_approx(rect.size.x, rect.size.y) and rect.size.x > 0.0,
+				"cat_rect(%s, %s) = %s：中心 x 应落在 %s，且必须是正边长的正方形"
+				% [stage, depth, str(rect), str(SceneControllerScript.CAT_STAGES[stage])])
+	for depth in SceneControllerScript.CAT_DEPTHS:
+		var near: Rect2 = SceneControllerScript.cat_rect("left", String(depth))
+		var center: Rect2 = SceneControllerScript.cat_rect("center", String(depth))
+		expect(near.end.x < center.position.x,
+			"'%s' 深度下左列与中列重叠（%s / %s）——三列必须是玩家看得懂的三个位置" % [String(depth), str(near), str(center)])
+	for bad in ["", "middle", "LEFT", "../endings"]:
+		expect(SceneControllerScript.cat_rect(String(bad), "near") == Rect2(),
+			"cat_rect('%s', 'near') 没有拒绝——错名字会站成一个看起来没毛病的位置" % String(bad))
+		expect(SceneControllerScript.cat_rect("left", String(bad)) == Rect2(),
+			"cat_rect('left', '%s') 没有拒绝" % String(bad))
 	for pose in SceneControllerScript.CAT_POSES:
 		var path := SceneControllerScript.cat_sprite_path(String(pose))
 		expect(path != "" and ResourceLoader.exists(path),
@@ -1208,7 +1401,7 @@ func _test_template_scene() -> void:
 		return
 
 	for node_path in ["DialoguePanel", "DialoguePanel/SpeakerName", "DialoguePanel/DialogueText",
-			"ChoicePanel/ChoiceList", "EchoOverlay", "EchoLabel", "VisualLabel", "DayTimeLabel",
+			"ChoicePanel", "ChoicePanel/ChoiceList", "EchoOverlay", "EchoLabel", "DayTimeLabel",
 			"StatusPanel", "ToastLabel"]:
 		expect(scene.get_node_or_null(node_path) != null, "scene s1_01 missing node %s" % node_path)
 
@@ -1216,14 +1409,64 @@ func _test_template_scene() -> void:
 	if dialogue != null:
 		expect(not dialogue.fit_content,
 			"DialogueText uses fit_content, which collapses its height to 0 while text animates")
-		expect(dialogue.text.length() > 0, "DialogueText renders no text on scene load")
+		# 「加载后有字」不能只等固定的帧数：打字机按秒推进，6 帧够不够露出第一个字取决于这台机器
+		# 这一轮跑得多快——同一份代码这台绿、那台红。等 tween 自己报完成（is_waiting_input），
+		# 再断言框里就是数据里的第一拍，量的是接线而不是机器速度。
+		for _i in 900:
+			if scene.is_waiting_input:
+				break
+			await get_tree().process_frame
+		expect(dialogue.text == String(scene.beats[0]),
+			"DialogueText 加载后显示 '%s'，不是 s1_01 的第一拍 '%s'" % [dialogue.text, String(scene.beats[0])])
 
-	# The band is a layout container and deliberately draws nothing (作者 2026-11-23 要求去掉对白
-	# 背景板). Only the node type proves it: _test_panel_opacity rejects translucent backgrounds,
-	# so an opaque ColorRect re-added here would pass every other check in this file.
-	var band := scene.get_node_or_null("DialoguePanel")
-	expect(band != null and not (band is ColorRect),
-		"DialoguePanel 是 ColorRect——对白带只排版、不画背景")
+	# Both bottom-band columns are layout containers that deliberately draw nothing: the author
+	# removed the dialogue backing board on 2026-11-23, and the choice slab followed on
+	# 2026-11-29 (「白框外面不要多出来黑色的多余的东西」). Only the node type proves it:
+	# _test_panel_opacity rejects translucent backgrounds, so an opaque ColorRect re-added here
+	# would pass every other check in this file.
+	# CAT_PANEL_X / CAT_TEXT_TOP / CAT_TEXT_X are hand-written copies of this template's
+	# geometry: cat_bottom_limit() measures against them, so if the template moved and the
+	# constants did not, every scene would keep passing while the limit aimed at a ghost.
+	var choice_panel := scene.get_node_or_null("ChoicePanel") as Control
+	var dialogue_text := scene.get_node_or_null("DialoguePanel/DialogueText") as Control
+	if choice_panel != null and dialogue_text != null:
+		var panel_rect := choice_panel.get_global_rect()
+		var text_rect := dialogue_text.get_global_rect()
+		expect(is_equal_approx(SceneControllerScript.CAT_PANEL_X.x, panel_rect.position.x)
+			and is_equal_approx(SceneControllerScript.CAT_PANEL_X.y, panel_rect.end.x),
+			"ChoicePanel 实际 x %.1f..%.1f，CAT_PANEL_X 却写着 %.0f..%.0f——常量漂了"
+			% [panel_rect.position.x, panel_rect.end.x,
+				SceneControllerScript.CAT_PANEL_X.x, SceneControllerScript.CAT_PANEL_X.y])
+		expect(is_equal_approx(SceneControllerScript.CAT_TEXT_TOP, text_rect.position.y),
+			"对白文字实际从 y=%.1f 起，CAT_TEXT_TOP 却写着 %.0f——常量漂了"
+			% [text_rect.position.y, SceneControllerScript.CAT_TEXT_TOP])
+		expect(is_equal_approx(SceneControllerScript.CAT_TEXT_X.x, text_rect.position.x)
+			and is_equal_approx(SceneControllerScript.CAT_TEXT_X.y, text_rect.end.x),
+			"对白文字实际 x %.1f..%.1f，CAT_TEXT_X 却写着 %.0f..%.0f——常量漂了"
+			% [text_rect.position.x, text_rect.end.x,
+				SceneControllerScript.CAT_TEXT_X.x, SceneControllerScript.CAT_TEXT_X.y])
+
+	for plain in ["DialoguePanel", "ChoicePanel"]:
+		var node := scene.get_node_or_null(plain)
+		expect(node != null and not (node is ColorRect),
+			"%s 是 ColorRect——底部带只排版、不画背景" % plain)
+		if node != null:
+			# A board re-added as a child of the panel (rather than the panel itself) would slip
+			# past the type check above and put a black slab back behind the option frames.
+			for child in _flatten(node):
+				expect(not (child is ColorRect),
+					"%s 里又出现了 ColorRect（%s）——白框外面不许有多出来的底色" % [plain, child.name])
+
+	# With the band no longer baked into the artwork, this outline is the only thing separating
+	# white glyphs from a lit wall. Dropping it would silently put the text back on bare art.
+	for text_path in ["DialoguePanel/SpeakerName", "DialoguePanel/DialogueText"]:
+		var text_node := scene.get_node_or_null(text_path) as Control
+		if text_node == null:
+			expect(false, "模板缺 %s，量不到对白文字描边" % text_path)
+			continue
+		var outline: int = text_node.get_theme_constant("outline_size")
+		expect(outline >= 2,
+			"%s 的 outline_size=%d——文字背后没有背景板了，2px 描边是唯一的可读性保障" % [text_path, outline])
 
 	var toast := scene.get_node_or_null("ToastLabel") as Label
 	if toast != null:
@@ -1238,11 +1481,6 @@ func _test_template_scene() -> void:
 	var day := scene.get_node_or_null("DayTimeLabel") as Label
 	if day != null:
 		expect(day.text.contains("第"), "DayTimeLabel shows '%s'" % day.text)
-
-	var visual := scene.get_node_or_null("VisualLabel") as Control
-	if visual != null:
-		expect(visual.visible, "VisualLabel is hidden even though s1_01 defines a visual")
-		expect(visual.text != "", "VisualLabel is empty but s1_01.json defines 'visual'")
 
 	# s1_01 is cam=cat with pose=front and the art ships in the repo, so 小白 has to be on screen.
 	# "node exists but stays hidden" is precisely how an unknown pose, a missing file or a cam
@@ -1300,6 +1538,94 @@ func _test_panel_opacity() -> void:
 			"ECHO_OVERLAY_COLORS['%s'] alpha %s is not a wash over the scene" % [cam, str(alpha)])
 
 
+## 块距漂移门禁：成品背景必须**恰好**是 BG_BLOCK 的整数块图。
+## v2.2 出成 20、v2.3 出成 8，两轮都是「规范写一个数、包里是另一个数」，而当时的文字带门禁只量
+## 对比度、渲染截图只有作者的眼睛——所以这个数以前没人量。出处 docs/美术风格规范.md §三。
+## 两个方向都要挡：格不在块边界上 = 这根本不是管线出来的（源图原样落盘）；
+## 所有格都落在 2×块距上 = 成品比规范粗，正是「什么也看不出来」那一类。
+## 只抽行抽列不逐像素：23 张全扫要 ~2000 万次比较，块是整幅铺的，采样线上的位置就够判。
+func _test_bg_grid() -> void:
+	var block: int = SpriteProcess.BG_BLOCK
+	var coarse := block * 2
+	var rows := 0
+	var cols := 0
+	for path in BgTone.files():
+		var img := Image.load_from_file(path)
+		if img == null:
+			expect(false, "%s 读不出来" % path)
+			continue
+		img.convert(Image.FORMAT_RGBA8)
+		var w: int = img.get_size().x
+		var h: int = img.get_size().y
+		var data := img.get_data()
+		var off_grid := 0
+		var fine := 0
+		var y_step := maxi(1, int(h / 40.0))
+		for y in range(0, h, y_step):
+			var row_off := y * w
+			for x in range(1, w):
+				var i := (row_off + x) * 4
+				var j := (row_off + x - 1) * 4
+				if data[i] == data[j] and data[i + 1] == data[j + 1] and data[i + 2] == data[j + 2]:
+					continue
+				if x % block != 0:
+					off_grid += 1
+				elif x % coarse != 0:
+					fine += 1
+		var x_step := maxi(1, int(w / 40.0))
+		for x in range(0, w, x_step):
+			for y in range(1, h):
+				var i := (y * w + x) * 4
+				var j := ((y - 1) * w + x) * 4
+				if data[i] == data[j] and data[i + 1] == data[j + 1] and data[i + 2] == data[j + 2]:
+					continue
+				if y % block != 0:
+					off_grid += 1
+				elif y % coarse != 0:
+					fine += 1
+		cols += 1
+		if off_grid == 0 and fine > 0:
+			rows += 1
+		expect(off_grid == 0 and fine > 0, "%s 不是块距 %d 的整数块图（越界 %d 处 / 细边界 %d 处）" % [
+			path.get_file(), block, off_grid, fine,
+		])
+	print("NOTE   bg grid: %d/%d 张按块距 %d 铺满（细边界证据 = 落在 %d 而非 %d 的格线）" % [
+		rows, cols, block, block, coarse,
+	])
+
+
+## 作者 2026-11-25：「背景的颜色过于暗，颜色过于阴暗了，可以色彩多一点」。
+## 判据与门槛的出处在 tools/bg_tone_check.gd（每张四个数：墨色占比 / 平均亮度 / 暗部占比 /
+## 最大单色占比），这里只把同一份 failures() 接进自检，另外把实测极值打出来——
+## 门槛是回归线，不是美术目标，只有把当前的最差值一起印出来，下一次改线的人才知道线在哪。
+## 零张背景时整段跳过：背景是可选素材，缺图回落模板纯色（见 §核心系统设计）。
+func _test_bg_tone() -> void:
+	var bad := BgTone.failures()
+	if bad.is_empty():
+		expect(true, "背景色调达标（不阴暗、不塌成单色、墨色不侵占背景）")
+	for line in bad:
+		expect(false, line)
+	var low_mean := INF
+	var high_dark := 0.0
+	var high_top := 0.0
+	var high_ink := 0.0
+	var n := 0
+	for path in BgTone.files():
+		var s := BgTone.stats(path)
+		if s.is_empty():
+			continue
+		n += 1
+		low_mean = minf(low_mean, float(s["mean"]))
+		high_dark = maxf(high_dark, float(s["dark"]))
+		high_top = maxf(high_top, float(s["dominant"]))
+		high_ink = maxf(high_ink, float(s["ink"]))
+	print("NOTE   bg tone: %d 张已量，实测最差 亮度 %.0f / 暗部 %.1f%% / 单色 %.1f%% / 墨色 %.1f%%（门槛 ≥%.0f / ≤%.0f%% / ≤%.0f%% / %.0f%%）" % [
+		n, low_mean, high_dark * 100.0, high_top * 100.0, high_ink * 100.0,
+		BgTone.MIN_MEAN_LUMA, BgTone.MAX_DARK_FRAC * 100.0, BgTone.MAX_DOMINANT_FRAC * 100.0,
+		BgTone.MAX_INK_FRAC * 100.0,
+	])
+
+
 ## The font budget is the part a static layout cannot prove: the same panel must hold 4
 ## choices and 3 dialogue lines at every 字号 step.
 ## The dialogue column is half the canvas since the choices moved beside it, so the old floor
@@ -1348,9 +1674,9 @@ func _test_font_capacity() -> void:
 ## hole behind the macOS fallback since v1.0, which is why nothing looked wrong until the game was
 ## put online. This is the check that makes the hole visible on both.
 ##
-## Scene `visual` values are exempted by where they live, not by a character list: they are art
-## placeholders, and the day a real sprite replaces the emoji the exemption has nothing left to
-## cover. Move an emoji into a beat or a choice and it becomes mandatory on the same commit.
+## Nothing is exempted. The scene `visual` field used to hold emoji and was skipped by field
+## origin; those 15 placeholders are pixel icons now, so a pictograph anywhere in player-readable
+## text is a gap the Web build will draw as a box.
 func _test_font_coverage() -> void:
 	var path := String(ProjectSettings.get_setting("gui/theme/custom_font", ""))
 	expect(path != "", "gui/theme/custom_font is empty - the Web build has no system font to fall back on")
@@ -1363,14 +1689,9 @@ func _test_font_coverage() -> void:
 		expect(false, "no readable font bytes at %s" % path)
 		return
 
-	var cps := FontCoverage.collect()
-	var result := FontCoverage.missing(font, cps)
-	var text: PackedStringArray = result["text"]
-	var visual: PackedStringArray = result["visual"]
-	expect(text.is_empty(),
-		"bundled font %s cannot draw %d glyphs the player reads: %s" % [path, text.size(), "".join(text)])
-	if not visual.is_empty():
-		print("NOTE   visual placeholders the font cannot draw (art pending): ", "".join(visual))
+	var gaps := FontCoverage.missing(font, FontCoverage.collect())
+	expect(gaps.is_empty(),
+		"bundled font %s cannot draw %d glyphs the player reads: %s" % [path, gaps.size(), "".join(gaps)])
 
 
 ## The bundled pixel font must be rasterised as 1-bit blocks, not as a grayscale outline.
@@ -1426,8 +1747,14 @@ func _check_choice_capacity(scene: Node, label: String) -> void:
 	expect(needed <= room, "%s: %d choices need %.0fpx but ChoicePanel offers %.0fpx at %dpx" % [label, most, needed, room, px])
 
 	# CJK glyphs are roughly square, so a glyph count is a safe width floor to check against.
-	expect(float(widest * px) <= button_size.x,
-		"%s: longest choice (%d glyphs at %dpx) overflows the %s-wide button" % [label, widest, px, str(button_size.x)])
+	# The frame's content margins eat into the button: measure the text area, not the outer box,
+	# or a 16-glyph option at 36px would pass here and clip on screen.
+	var frame: StyleBoxFlat = SceneControllerScript.choice_style(
+		SceneControllerScript.CHOICE_FILL, SceneControllerScript.CHOICE_BORDER)
+	var usable: float = button_size.x - frame.content_margin_left - frame.content_margin_right
+	expect(float(widest * px) <= usable,
+		"%s: longest choice (%d glyphs at %dpx = %dpx) overflows the %dpx text area inside the frame"
+		% [label, widest, px, widest * px, int(usable)])
 
 
 func _check_status_capacity(scene: Node, label: String) -> void:
@@ -1443,12 +1770,41 @@ func _check_status_capacity(scene: Node, label: String) -> void:
 	expect(need.x <= panel.size.x + 0.5 and need.y <= panel.size.y + 0.5,
 		"%s: the HUD grid needs %s but StatusPanel is %s at this font step" % [label, str(need), str(panel.size)])
 
+	# Author note 2026-11-29: the five bars must sit on one optical centre line with their
+	# captions, and each column's bars start at one x. Measured from the rects the layout really
+	# placed - recomputing the widths here would only prove this file agrees with itself.
+	if not panel.has_method("row_rects"):
+		expect(false, "%s: StatusPanel 没有 row_rects()，量不到五条的对齐" % label)
+		return
+	var rows: Array = panel.row_rects()
+	expect(rows.size() == 5, "%s: 状态栏排出 %d 行，应该是 5 行" % [label, rows.size()])
+	var column_x := {}
+	var bar_width := -1.0
+	for i in rows.size():
+		var caption_rect: Rect2 = rows[i]["caption"]
+		var bar_rect: Rect2 = rows[i]["bar"]
+		expect(absf(caption_rect.get_center().y - bar_rect.get_center().y) <= 1.0,
+			"%s: 第 %d 条的中心在 y=%.1f，文字中心在 y=%.1f——条没有和文字中对齐"
+			% [label, i, bar_rect.get_center().y, caption_rect.get_center().y])
+		var column := i % 2
+		if column_x.has(column):
+			expect(is_equal_approx(float(column_x[column]), bar_rect.position.x),
+				"%s: 第 %d 条从 x=%.1f 起，同列上一条从 x=%.1f 起——五条不成栅格"
+				% [label, i, bar_rect.position.x, float(column_x[column])])
+		else:
+			column_x[column] = bar_rect.position.x
+		if bar_width < 0.0:
+			bar_width = bar_rect.size.x
+		else:
+			expect(is_equal_approx(bar_width, bar_rect.size.x),
+				"%s: 第 %d 条宽 %.1f，和第一条的 %.1f 不一样" % [label, i, bar_rect.size.x, bar_width])
+
 
 ## Vertical bands of the template, in reading order. Overlaps here are what the player sees
 ## as "the text is behind the bars".
 func _check_layout_boxes(scene: Node, label: String) -> void:
 	var rects := {}
-	for node_name in ["StatusPanel", "DayTimeLabel", "EchoLabel", "VisualLabel", "CatSprite",
+	for node_name in ["StatusPanel", "DayTimeLabel", "EchoLabel", "CatSprite",
 			"DialoguePanel", "ChoicePanel", "ToastLabel"]:
 		var control := scene.get_node_or_null(node_name) as Control
 		if control == null:
@@ -1476,19 +1832,21 @@ func _check_layout_boxes(scene: Node, label: String) -> void:
 	expect(not toast.intersects(dialogue), "%s: ToastLabel overlaps DialoguePanel" % label)
 	expect(not choices.intersects(dialogue.grow(-2.0)), "%s: ChoicePanel overlaps DialoguePanel" % label)
 	if choices.size.x > 0.0 and dialogue.size.x > 0.0:
-		# Two columns of one band: the dialogue keeps the left half, the decisions the right half,
-		# both sitting on the same bottom margin one base margin apart. The eye moves right, not
-		# up and over the centred illustration, which is what the old stacked layout cost.
-		expect(is_equal_approx(choices.position.x - dialogue.end.x, 16.0),
-			"%s: the columns are %.1fpx apart (dialogue ends %.1f, choices start %.1f); one 16px margin is the layout"
-			% [label, choices.position.x - dialogue.end.x, dialogue.end.x, choices.position.x])
+		# Two columns of one band: the dialogue keeps the left half, the decisions own the
+		# bottom-right corner of the canvas - flush right and flush bottom, so behind a choice
+		# there is nothing but the button itself (「选项要调整到最右下角」). The eye moves
+		# right, not up and over the centred illustration, which is what the stacked layout cost.
+		expect(is_equal_approx(choices.end.x, float(BASE_SIZE.x)),
+			"%s: ChoicePanel 右沿在 x=%.1f，不是画布右沿 %.1f——选项列要贴在最右下角"
+			% [label, choices.end.x, float(BASE_SIZE.x)])
 		expect(choices.get_center().x > float(BASE_SIZE.x) * 0.5,
 			"%s: ChoicePanel is centred at x=%.1f, left of the canvas middle (%.1f) - the list should sit on the right"
 			% [label, choices.get_center().x, float(BASE_SIZE.x) * 0.5])
-		expect(is_equal_approx(choices.end.y, dialogue.end.y),
-			"%s: ChoicePanel ends at y=%.1f but DialoguePanel ends at %.1f - the band has one bottom"
-			% [label, choices.end.y, dialogue.end.y])
-		# Four options fill the band exactly; anything taller would push into the HUD above it.
+		expect(is_equal_approx(choices.end.y, float(BASE_SIZE.y)),
+			"%s: ChoicePanel 下沿在 y=%.1f，不是画布下沿 %.1f——选项列要贴在最右下角"
+			% [label, choices.end.y, float(BASE_SIZE.y)])
+		# Four options are the tallest list in the data; it must still sit inside the band, not
+		# climb into the illustration the HUD row leaves free.
 		expect(choices.position.y >= dialogue.position.y - 0.5,
 			"%s: ChoicePanel starts at y=%.1f, above the dialogue band at %.1f - the worst case escapes it"
 			% [label, choices.position.y, dialogue.position.y])
@@ -1498,24 +1856,32 @@ func _check_layout_boxes(scene: Node, label: String) -> void:
 			expect(list.alignment == VBoxContainer.ALIGNMENT_END,
 				"%s: ChoiceList alignment=%d, so a short list is not bottom-anchored" % [label, list.alignment])
 
-	# 小白 stands in the left half of the illustration band at the size the author approved
-	# (64×64 art ×3 = 192). Two things undo that silently: the rect drifting out of the band into the
-	# text columns, and the box drifting off ×3, which is what keeps her art modules one screen pixel
-	# wide each under fractional content scale.
+	# 小白 is placed by the scene data, not by the .tscn: cat_rect() is the one table the view writes
+	# and this gate re-measures, so a scene that declares stage/depth (plus its optional landing
+	# `offset`) has to prove the node landed where those say. The box must stay a whole multiple of
+	# the 64px art (a fractional size puts two art widths on one screen pixel and reads as blur),
+	# under the HUD row, and above the dialogue text / choice panel of its own column.
 	var cat: Rect2 = rects.get("CatSprite", Rect2())
-	var visual: Rect2 = rects.get("VisualLabel", Rect2())
+	var is_cat_scene := String(scene.scene_data.get("cam", "cat")) == "cat"
+	if is_cat_scene:
+		expect(cat.size.x > 0.0,
+			"%s: cat 场景里 CatSprite 的框是零号——stage/depth 有一个没被 cat_rect() 认下" % label)
 	if cat.size.x > 0.0:
-		expect(is_equal_approx(cat.size.x, 192.0) and is_equal_approx(cat.size.y, 192.0),
-			"%s: CatSprite 是 %.0fx%.0f，作者定的显示尺寸是 192（64×64 素材 ×3）" % [label, cat.size.x, cat.size.y])
-		expect(cat.get_center().x < float(BASE_SIZE.x) * 0.5,
-			"%s: CatSprite 中心 x=%.1f 过了画布中线 %.1f——小白会挤进 emoji 占位图那一半"
-			% [label, cat.get_center().x, float(BASE_SIZE.x) * 0.5])
-		if visual.size.y > 0.0:
-			expect(cat.position.y >= visual.position.y - 0.5 and cat.end.y <= visual.end.y + 0.5,
-				"%s: CatSprite 占 y %.1f..%.1f，插画带是 %.1f..%.1f——出带就压到 HUD 或对白框"
-				% [label, cat.position.y, cat.end.y, visual.position.y, visual.end.y])
-		expect(not cat.intersects(dialogue.grow(-2.0)), "%s: CatSprite 压住 DialoguePanel" % label)
-		expect(not cat.intersects(choices.grow(-2.0)), "%s: CatSprite 压住 ChoicePanel" % label)
+		var want: Rect2 = SceneControllerScript.cat_rect(
+			String(scene.scene_data.get("stage", "")), String(scene.scene_data.get("depth", "")),
+			SceneControllerScript.cat_offset(scene.scene_data.get("offset")))
+		expect(cat.is_equal_approx(want),
+			"%s: CatSprite 摆在 %s，但场景数据的 stage/depth/offset 指的是 %s——视图与 cat_rect() 各说各话"
+			% [label, str(cat), str(want)])
+		expect(int(round(cat.size.x)) % 64 == 0,
+			"%s: CatSprite 是 %.0fpx，不是 64 的整数倍——64×64 的素材只能整数倍放大" % [label, cat.size.x])
+		expect(cat.position.y >= ILLUSTRATION_BAND.position.y - 0.5,
+			"%s: CatSprite 顶在 y=%.1f，插画带上沿是 %.1f——再高就压到 HUD 行"
+			% [label, cat.position.y, ILLUSTRATION_BAND.position.y])
+		var bottom_limit := SceneControllerScript.cat_bottom_limit(cat, (scene.scene_data.get("choices", []) as Array).size())
+		expect(cat.end.y <= bottom_limit + 0.5,
+			"%s: CatSprite 底在 y=%.1f，这一列的下限是 %.1f——再低就压到对白文字或选项板"
+			% [label, cat.end.y, bottom_limit])
 
 
 func _test_settings_panel() -> void:
@@ -1865,9 +2231,8 @@ func _check_fonts(root: Node, label: String) -> void:
 		var size := _font_size(control)
 		if size == 0:
 			continue
-		var cap := VISUAL_FONT_CAP if control.name in FONT_SIZE_EXCEPTIONS else MAX_FONT
-		expect(size >= MIN_FONT and size <= cap,
-			"%s: %s font size %d is outside %d-%d for a %dx%d base" % [label, control.name, size, MIN_FONT, cap, BASE_SIZE.x, BASE_SIZE.y])
+		expect(size >= MIN_FONT and size <= MAX_FONT,
+			"%s: %s font size %d is outside %d-%d for a %dx%d base" % [label, control.name, size, MIN_FONT, MAX_FONT, BASE_SIZE.x, BASE_SIZE.y])
 		expect(size % SettingsManager.FONT_GRID == 0,
 			"%s: %s font size %d is off the font's %dpx grid, so its stems come out two widths wide" % [label, control.name, size, SettingsManager.FONT_GRID])
 	_check_text_rects(root, label)
@@ -1955,6 +2320,26 @@ func _read_file(path: String) -> String:
 	var text := file.get_as_text()
 	file.close()
 	return text
+
+
+## Every directory named "preview" under `path`, so the .gdignore list above can be checked against
+## what is actually on disk instead of against whatever someone remembered to add.
+func _preview_dirs(path: String) -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		var full := path.path_join(name)
+		if dir.current_is_dir() and not name.begins_with("."):
+			if name == "preview":
+				out.append(full)
+			out.append_array(_preview_dirs(full))
+		name = dir.get_next()
+	dir.list_dir_end()
+	return out
 
 
 func _collect_files(path: String, extensions: Array) -> Array:

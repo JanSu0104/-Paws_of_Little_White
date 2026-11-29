@@ -2,6 +2,7 @@
   "endings": [
     {
       "id": "adopted",
+      "bgm": "ending_happy",
       "priority": 100,
       "title": "温暖的归宿",
       "title_en": "A Warm Home",
@@ -14,6 +15,7 @@
     },
     {
       "id": "granny_home",
+      "bgm": "home",
       "priority": 90,
       "title": "奶奶的窗",
       "title_en": "Grandma's Window",
@@ -26,6 +28,7 @@
     },
     {
       "id": "rescue",
+      "bgm": "warm",
       "priority": 80,
       "title": "救助站的春天",
       "title_en": "Rescue Spring",
@@ -38,6 +41,7 @@
     },
     {
       "id": "missed_window",
+      "bgm": "ending_regret",
       "priority": 70,
       "title": "错过的窗",
       "title_en": "The Missed Window",
@@ -50,6 +54,7 @@
     },
     {
       "id": "street_bond",
+      "bgm": "town",
       "priority": 60,
       "title": "街头的默契",
       "title_en": "Street Bond",
@@ -62,6 +67,7 @@
     },
     {
       "id": "cat_leader_end",
+      "bgm": "city",
       "priority": 50,
       "title": "猫群领袖",
       "title_en": "Cat Leader",
@@ -74,6 +80,7 @@
     },
     {
       "id": "traveler",
+      "bgm": "ending_special",
       "priority": 40,
       "title": "远行的旅人",
       "title_en": "The Traveler",
@@ -86,6 +93,7 @@
     },
     {
       "id": "survivor",
+      "bgm": "sad",
       "priority": 0,
       "title": "活下来的小白",
       "title_en": "Survivor",
@@ -98,6 +106,7 @@
     },
     {
       "id": "death",
+      "bgm": "ending_dark",
       "priority": -1,
       "title": "无人知晓的角落",
       "title_en": "An Unknown Corner",

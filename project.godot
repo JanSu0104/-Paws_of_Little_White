@@ -22,6 +22,7 @@ GameManager="*res://scripts/core/GameManager.gd"
 StateManager="*res://scripts/core/StateManager.gd"
 DataLoader="*res://scripts/data/DataLoader.gd"
 SettingsManager="*res://scripts/core/SettingsManager.gd"
+AudioManager="*res://scripts/core/AudioManager.gd"
 
 [audio]
 

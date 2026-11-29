@@ -62,9 +62,9 @@ const TYPEWRITER_STEPS := ["slow", "normal", "fast", "instant"]
 const FONT_GRID := 12
 const FONT_STEPS := ["small", "normal", "large"]
 const FONT_TABLE := {
-	"small": {"title": 36, "speaker": 24, "body": 24, "button": 24, "hud": 24, "dense": 24, "meta": 24, "visual": 120},
-	"normal": {"title": 48, "speaker": 36, "body": 36, "button": 36, "hud": 24, "dense": 24, "meta": 24, "visual": 120},
-	"large": {"title": 60, "speaker": 48, "body": 48, "button": 36, "hud": 24, "dense": 24, "meta": 36, "visual": 120},
+	"small": {"title": 36, "speaker": 24, "body": 24, "button": 24, "hud": 24, "dense": 24, "meta": 24},
+	"normal": {"title": 48, "speaker": 36, "body": 36, "button": 36, "hud": 24, "dense": 24, "meta": 24},
+	"large": {"title": 60, "speaker": 48, "body": 48, "button": 36, "hud": 24, "dense": 24, "meta": 36},
 }
 
 const DEFAULT_KEYBINDS := {

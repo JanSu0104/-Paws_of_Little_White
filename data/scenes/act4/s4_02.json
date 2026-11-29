@@ -5,7 +5,7 @@
   "day": 4,
   "time": "白天",
   "bg": "street_corner",
-  "visual": "🐕",
+  "bgm": "danger",
   "speaker": "",
   "beats": [
     "（从楼上的窗看出去，街角围了人）",

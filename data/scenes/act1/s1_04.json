@@ -5,7 +5,8 @@
   "day": 1,
   "time": "深夜",
   "bg": "building_doorway_night",
-  "visual": "🌙",
+  "bgm": "city",
+  "amb": "night",
   "speaker": "",
   "beats": [
     "（画面右下角的时间码在跳）",

@@ -15,7 +15,7 @@
 
 ### Prompt 1：初始化 Git
 ```
-帮我在 /Users/sujingyi/Documents/aigame 初始化 Git 仓库：
+帮我在 ~/Documents/aigame 初始化 Git 仓库：
 1. git init
 2. 创建 .gitignore（Godot 4 + macOS + IDE）
 3. 配置用户信息（使用全局配置）

@@ -43,11 +43,12 @@
   |------|----------|
   | 用户约束、技术决策规则、系统架构、已知限制、FAQ、待完成内容 | 本文件（AGENTS.md） |
   | 美术风格：色板、网格、素材规格、出图管线、字体与字形覆盖 | [docs/美术风格规范.md](docs/美术风格规范.md) |
+  | 音频：15 BGM + 15 音效的逐曲授权九项、响度管线、分类与场景映射、排除记录 | [docs/音频素材与授权.md](docs/音频素材与授权.md) |
   | 迭代流程、自检门禁命令与项数、审查清单、Godot 静默失败速查表 | [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md) |
   | 版本记录（含工具/AI 平台标注）、pck 包体史、打包泄漏教训、导出与分发 | [exports/README.md](exports/README.md) |
   | 创空间上传步骤与排障 | `exports/vX.Y/modelscope/上传说明.md`（当前版本） |
   | 项目对玩家/访客的概览 | [README.md](README.md) |
-  | 许可证（代码 MIT / 素材与文字 CC BY-NC-SA 4.0）与第三方组件范围划分 | [LICENSE](LICENSE) |
+  | 许可证（代码 MIT / 美术与文字 CC BY-NC-SA 4.0 / 音频 CC0 1.0）与第三方组件范围划分 | [LICENSE](LICENSE) |
   | 对外创作手记（大赛提交物；**每个版本发布时同步更新**） | [devlog/创作手记.md](devlog/创作手记.md) |
 
 ### 3. 美术风格（大像素块 + 粗描边 + 扁平纯色 + 统一色板，全项目一致）
@@ -57,9 +58,14 @@
 
 - **四条硬规则（速记）**：① 大像素块（角色 64×64 画布内只用 16 的整数网格）② 粗描边固定 1px
   `#12102A`（不用纯黑）③ 扁平纯色，禁止渐变 / 抖动 / 噪点 ④ 只用两级阴影。
-  **完整规范以 [docs/美术风格规范.md](docs/美术风格规范.md) 为准**：9 色板全表、小白外形基线、
-  全部素材尺寸与锚点、AI 出图管线与验收、字体与字形覆盖。要加新色先改那张色板表和
-  `tools/sprite_process.gd` 的 `PALETTE`，再出图。
+  **完整规范以 [docs/美术风格规范.md](docs/美术风格规范.md) 为准**：角色 9 色 + 环境 5 色两张表、
+  小白外形基线、全部素材尺寸与锚点、AI 出图管线与验收、字体与字形覆盖。要加新色先改那两张色板表和
+  `tools/sprite_process.gd` 的 `PALETTE` / `PALETTE_ENV`，再出图。
+  **对白文字带：2026-11-29 起不再由管线压暗**——作者当天要求「文字对话框的背景要纯透明」，
+  `sprite_process.gd` 撤掉 `_press_text_band()`、`bg_band_check.gd` 删除；可读性只剩 2px 描边与
+  素材自身暗部。实测五张图带内低于 3.0 的采样点超过 2%（`window_interior` 69.3% / `street_truck`
+  44.2% / `window_interior_night` 27.1% / `park` 24.0% / `rescue_station` 22.4%），是否恢复见
+  [docs/美术风格规范.md](docs/美术风格规范.md) §四。
 - **像素艺术**：**1280×720 基准分辨率**（16:9），GL Compatibility 渲染器
   - v2.0 从 640×360 升上来：作者的要求是「追求像素风格，不是真的像素少」。640×360 下 24px 中文
     只有 2 格笔画空间，正文想更清楚只能放大字号，而字号一放大版式就装不下——画布本身是瓶颈。
@@ -125,18 +131,49 @@
   [docs/美术风格规范.md](docs/美术风格规范.md) §三 / §五，此处不复述。要点只有三条：
   素材一律按 1× 基准像素绘制、放大交给引擎；**字号必须是 `SettingsManager.FONT_GRID`（12px）的
   整数倍**，离开网格笔画会出两种宽度，玩家读到的就是「字糊成一坨」（测量在
-  `tools/font_grid_probe.tscn`）；**emoji 只许出现在场景数据的 `visual`
-  字段**（美术占位，网页版显示成方框，归宿是像素图标，见「待完成内容」）。
+  `tools/font_grid_probe.tscn`）；**数据里不许出现 emoji**——2026-11-24 起覆盖率门禁没有任何豁免，
+  当年那条「`visual` 的 emoji 算美术占位、放行」随着 emoji、又随着整个 `visual` 字段（2026-11-25）一起删掉了。
   字体栅格化参数（抗锯齿 / 亚像素）归本文件 §6 的硬规则管。
-- **待完成**：背景图、半身立绘、CG、UI 素材（背景仍是纯色；主角 5 朝向已按 `pose` 接进场景，
-  `visual` 的 emoji 仍作道具占位）
+- **素材现状（v2.8 定稿）**：背景 23 张 + 主角 5 朝向接进场景，由场景数据的 `bg` / `pose` / `stage` /
+  `depth` / `offset` 点名。道具图标那 15 张连同 `visual` 字段、`VisualIcon` 节点、`assets/icons/props/` 整个目录
+  **2026-11-25 撤下**（作者：「这些原来代替用的都没有清理干净」——背景真的上场之后，浮在墙上的纸箱图标
+  自己变成了新的占位物）。背景 v2.2 进包、v2.3 / v2.4 两次为**块距**重出（作者三次说同一句话
+  「什么也看不出来」），v2.5 一次为**色调**重出（「背景的颜色过于暗，颜色过于阴暗了，可以色彩多一点」），
+  **v2.6 换成作者用魔搭 Qwen-Image-2512 手动重出的 19 张源图**（4 张无新源图沿用 v2.5：
+  `convenience_store` / `park_bench` / `street_corner` / `building_doorway_night`），文字带压暗改为
+  「整块共用一个锚色」，旧图的逐格拼块与色数虚高随之一并消失。
+  2026-11-29 作者对着 v2.7 线上截图判「色彩显示什么的都有问题」→「让管线只做量化、不做改色」：
+  背景改为**每张从自己的源图派生 16 色**，撤掉共用 17 色板与暗部抬升（两者都算改色），文字带改成
+  **逐色等比压暗**（颜色 × 最浅达标倍率，不再造锚色）；23 张已按新管线重出，门禁与验收图见
+  `docs/review/v2.8/`。
+  判据都在 [docs/美术风格规范.md](docs/美术风格规范.md) §三 / §四：块距、每图 16 色量化（无共用板、
+  不抬暗部、色相不变）；文字带压暗与门禁已于 2026-11-29 撤掉（见上一条）。半身立绘与结局 CG 仍是作者 2026-11-23 取消的状态，不在待办里。
 
-### 4. 音频
-- **总线已就位**：`audio/default_bus_layout.tres`（Master / BGM / SFX 三条，由
+### 4. 音频（v2.7 起重新制作，推翻 2026-11-23 的「取消」决定）
+
+- **总线不变**：`audio/default_bus_layout.tres`（Master / BGM / SFX 三条，由
   `tools/make_bus_layout.gd` 生成——4.4 把总线序列化成扁平的 `bus/N/name` 属性，手写格式
   容易得到一个「看起来正常其实是空的」的布局）。音量设置直接映射到
-  `AudioServer.set_bus_volume_db()`。**作者 2026-11-23 取消音频素材**——BGM 与音效暂不制作，
-  总线与音量控制留作将来恢复的接口。
+  `AudioServer.set_bus_volume_db()`。BGM 与环境声都走 BGM 总线（一个音乐滑条同时管两者），
+  音效走 SFX 总线。
+- **素材与授权**：15 首 BGM（`audio/bgm/`）+ 5 个循环环境声 + 10 个一次性音效（`audio/sfx/`），
+  全部 CC0 1.0。逐曲九项记录、处理管线、分类映射、排除记录与 SHA-256 **唯一出处是
+  [docs/音频素材与授权.md](docs/音频素材与授权.md)**，此处不复述。
+- **播放器**：`scripts/core/AudioManager.gd`（第 5 个 autoload，排在 `SettingsManager` 之后）。
+  BGM 与环境声各两个 `AudioStreamPlayer` 交叉淡入淡出（1.2 s / 1.5 s），8 路 SFX 池；
+  所有 `BaseButton` 经 `get_tree().node_added` 自动绑定点击音，按钮可用
+  `set_meta("ui_sfx", ...)` 覆盖或置空退出。
+- **数据驱动**：每个场景 JSON 必须有 `bgm`，可选 `amb` / `sfx`；每个结局必须有 `bgm`。
+  id 必须在 AudioManager 的 `BGM_TRACKS` / `AMBIENCE_TRACKS` / `SFX_TRACKS` 里，
+  `ui_check._test_audio_assets()` 断言「表 ↔ 文件 ↔ 文档 ↔ 数据引用」四向一致：没有孤儿文件、
+  没有无人播放的曲目、每个结局曲目必填且至少 5 种不同情绪。`playtest` 在每次进场景后断言
+  实际播放的 BGM / 环境声等于数据要求，结局画面断言 BGM 等于该结局曲目且环境声已停。
+- **格式**：OGG Vorbis（MP3 的编码器前后填充会在循环点留静音）。BGM 归一化 ≈ -18 LUFS、
+  真峰 ≤ -1.5 dB；环境声 ≈ -24（呼噜 -26）；一次性音效按峰值归一。循环由 `.import` 的
+  `loop=true` 保证（15 BGM + 5 环境声），丢了这条设置只会静默播一遍，所以门禁读运行期
+  `AudioStreamOggVorbis.loop`。
+- **Web**：浏览器会拦截自动播放，首次按键/点击由 `AudioManager._unhandled_input` 重新起播当前曲目。
+  音频使包体增加约 22 MB，网页版首次加载变长（见「已知限制」）。
 
 ### 5. 设置系统与暂停菜单（v1.6 起）
 
@@ -152,9 +189,11 @@
   预设只会跟鼠标抢（v1.6.1 的整数倍吸附就是因为这个被投诉的）；
   `ui_scale`（`content_scale_factor`）只会裁掉固定的 1280×720 版式而不是放大；
   「拉伸填满」直接违反美术规范「绝不拉伸——窗口形状不合时黑边留在短边，而不是把小白拉扁」。
-- **字号是绝对像素，且只在字体网格上取值**：`FONT_TABLE` 三档 × 8 类（title/speaker/body/button/
-  hud/dense/meta/visual），每个值都是 `FONT_GRID` 的整数倍，所以可用档位只剩 24 / 36 / 48 / 60、
-  相邻两档差 50% 而不是 12%，`button` 还被四选列表封顶在 36。全表与测量依据在
+- **字号是绝对像素，且只在字体网格上取值**：`FONT_TABLE` 三档 × 7 类（title/speaker/body/button/
+  hud/dense/meta），每个值都是 `FONT_GRID` 的整数倍，所以可用档位只剩 24 / 36 / 48 / 60、
+  相邻两档差 50% 而不是 12%，`button` 还被四选列表封顶在 36。第 8 类 `visual`（120px emoji）
+  2026-11-24 随 emoji 占位一起撤了，`visual` 字段本身 2026-11-25 连节点带素材整个删掉（§3 素材现状），
+  所以 `ui_check` 的字体断言一个例外都没有。全表与测量依据在
   [docs/美术风格规范.md](docs/美术风格规范.md) §五，此处不复述。
   UI 控件必须显式 `add_theme_font_size_override()`，否则继承主题默认值。
   `tools/ui_check.gd` 会在**每一档**下重新量一遍对白面板与四选列表，并对每个生效字号断言上网格。
@@ -217,19 +256,29 @@
   一个字没动。它不归这条规则管，归 `_test_template_scene()` 的**节点类型断言**管——
   是 `ColorRect` 就 FAIL，因为 `_test_panel_opacity()` 只拦半透明，把深色板原样加回来它一声不吭。
   当前取值：`main_menu` `Color(0.09,0.08,0.12,1)`、`ending` `(0.06,0.04,0.08,1)`、
-  三个覆盖层的 `Dim` `(0.04,0.03,0.07,1)`、`ChoicePanel` `(0.07,0.05,0.1,1)`。
-- **底部一条带左右分栏：对白在左、选项在右**（1280×720 基准）：
-  带是 y 460..708（248 高 = `large` 档 48px 正文留 3 行），`DialoguePanel` x 16..632（616 宽），
-  `ChoicePanel` x 648..1264（616 宽），中间恰好留 16px 缝。`ChoiceList` `separation = 8` +
+  三个覆盖层的 `Dim` `(0.04,0.03,0.07,1)`。`ChoicePanel` 从 2026-11-29 起也**不画背景**
+  （纯 `Control`），所以它不在这张表里——见下一条。
+- **底部一条带：对白在左、选项贴右下角**（1280×720 基准）：
+  `DialoguePanel` x 16..632、y 460..708（616×248，`large` 档 48px 正文留 3 行）；
+  `ChoicePanel` x 688..1280、y 472..720——**右沿、下沿就是画布角**（作者 2026-11-29
+  「选项要调整到最右下角」），两框中间留 56px 缝。`ChoiceList` `separation = 8` +
   `alignment = VBoxContainer.ALIGNMENT_END`，按钮 `CHOICE_WIDTH = 592` / `CHOICE_PAD = 20`。
-  **面板下沿钉死在 708、上沿按实际选项数收缩**（`SceneController.choice_panel_height()`），
-  所以 2 个选项就是 2 个按钮高，不再在插画上盖一块按 4 个选项定死的空板。
-  `ui_check._check_layout_boxes()` 锁四条：缝宽恰好 16、中心 x 落在右半、两框同底、
-  4 选项不越出带上沿、列表**底对齐**；`playtest._check_choice_band()` 真建按钮后再量三条：
-  面板高 == 内容高、与对白框同底、**列表不许长到面板外**（`ChoiceList` 的
-  `grow_vertical = both` 会让它按内容顶出背景板，加回「减 8 内边距」那类修正就会命中这条）。
-  容量判据也跟着换了：不再要求「一行 ≥20 字」（分栏后 616 宽根本给不出 20 字@48px），
-  改成 `MIN_LINE_GLYPHS = 10` **加上**「全剧本最长台词 ≤ 每行字数 × 行数」
+  **两个面板都只是排版容器，不画任何背景**：`DialoguePanel` 自 2026-11-23 起是纯 `Control`，
+  `ChoicePanel` 2026-11-29 也改成纯 `Control`（同一句「白框外面不要多出来黑色的多余的东西」），
+  `_test_template_scene()` 对两者都断言**节点类型，且面板下不许有任何 `ColorRect`**。
+  **每个选项是自带 2px 白框的方框**（`SceneController.choice_style()`：框内不透明 `CHOICE_FILL`、
+  方角；focus 只把框内底色提亮一档，边框始终是同一条白框），白框就是选项最外层的像素——默认主题只给聚焦
+  按钮描边，另一个选项会露出一块裸黑，那正是作者圈出来的形状。`playtest` 断言
+  「按钮并集 == 面板矩形」，多出的一圈就是「多余的黑」。
+  **面板下沿钉死在 720（画布底）、上沿按实际选项数收缩**（`SceneController.choice_panel_height()`），
+  所以 2 个选项就是 2 个按钮高，不再按 4 个选项定死一块空板。
+  `ui_check._check_layout_boxes()` 锁：右沿/下沿贴画布角、中心 x 落在右半、4 选项不越出
+  对白带上沿、列表**底对齐**；`playtest._check_choice_band()` 真建按钮后再量：面板高 == 内容高、
+  列表不出面板、每个按钮常态带 2px 白框、焦点框同尺寸、按钮并集 == 面板。
+  **状态栏五条同一套「规整」判据**：标签列宽取五条里最宽的一条（`StatusUI._align_captions()`），
+  条与文字共用一条中心线、五条等宽、同列起点一致；`ui_check._check_status_capacity()` 读
+  `StatusUI.row_rects()` 量实际落位（作者 2026-11-29「这五根条与文字中间对齐保持规整」）。
+  容量判据（分栏后）是 `MIN_LINE_GLYPHS = 10` **加上**「全剧本最长台词 ≤ 每行字数 × 行数」
   （large 档 11 × 3 = 33，实测最长 26 字）。
   改版式只改 `scenes/act1/template_scene.tscn` 再 `python3 tools/gen_scenes.py`，
   34 个场景不手改。
@@ -265,6 +314,8 @@ aigame/
 │   ├── .gitattributes     # 声明 *.wasm / *.pck 走 LFS（空间侧需要）
 │   └── SHA256SUMS.txt     # 由 tools/make_publish.py 重写；git 只挡 wasm 与 pck 两个大二进制
 ├── audio/                 # default_bus_layout.tres（Master/BGM/SFX）
+│   ├── bgm/               # 15 首 OGG（循环；曲目 id 与授权见 docs/音频素材与授权.md）
+│   └── sfx/               # 5 个循环环境声 + 10 个一次性音效（OGG）
 │
 ├── data/                  # 游戏数据（JSON）
 │   ├── endings.json       # 9 种结局定义
@@ -295,6 +346,7 @@ aigame/
 │   │   ├── GameManager.gd      # 游戏状态 + 窗口缩放（autoload）
 │   │   ├── StateManager.gd     # 存档 / 自动存档 / 选择快照（autoload）
 │   │   ├── SettingsManager.gd  # 设置持久化与应用（autoload）
+│   │   ├── AudioManager.gd     # BGM / 环境声 / 音效（autoload，第 5 个）
 │   │   ├── EndingJudge.gd      # 结局判定（static，非 autoload）
 │   │   └── ...
 │   ├── data/
@@ -312,17 +364,21 @@ aigame/
 │       ├── EndingGalleryUI.gd  # 结局图鉴九格（static build()，主菜单覆盖层与结局画面共用）
 │       └── FocusNav.gd         # ↑↓←→ 键盘导航（所有面板共用）
 │
-├── tools/                 # 开发期工具（不参与运行时，但会被打进 pck，见「导出流程」）
-│   ├── ui_check.gd/.tscn       # headless 静态自检（语法/引用/版式/文案/字体/透明度/导出预设）
+├── tools/                 # 开发期工具（不参与运行时，也不进导出包，见「导出流程」）
+│   ├── ui_check.gd/.tscn       # headless 静态自检（语法/引用/版式/文案/字体/透明度/音频/导出预设）
 │   ├── playtest.gd/.tscn       # 动态可玩性：真按按钮、真换场景、真回滚、真键盘选选项，含 ObjectDB 泄漏上限
 │   ├── window_probe.gd/.tscn   # 真窗口验证：任意尺寸可玩、档位吸附、绿灯最大化、显示器变化
 │   ├── render_shot.gd/.tscn    # 渲染截图检查，5 张图落 /tmp/xiaobai_shots（各项门禁数量见 devlog/制作流程与审查规范.md）
 │   ├── font_coverage.gd        # 字形覆盖率：玩家能读到的每个码点问内置字体有没有（ui_check 共用判据）
+│   ├── bg_tone_check.gd        # 每张背景整体亮度/暗部/单色/墨色占比（v2.5 色调门禁，ui_check 共用判据）
+│   ├── stage_sheet.gd/.tscn    # 24 格站位联系表（作者逐张验收用，改完 stage/depth/offset 重跑即覆盖）
+│   ├── bg_flatness_probe.gd    # 源图平涂度：色桶数、top-14 覆盖、渐变占比（docs §三 那组数字的出处）
 │   ├── font_grid_probe.gd/.tscn # 逐字号渲染中文并量笔画宽度（FONT_GRID=12 的实测出处，v2.0）
 │   ├── reachability.py         # 穷举 18 万条选择路径，报告 9 个结局的可达性
 │   ├── gen_scenes.py           # 模板 → 34 个场景 .tscn 再生成（含 --check 漂移检测）
 │   ├── make_publish.py         # 创空间发布目录 publish/ 的重建与上传前门禁（含 --check）
-│   ├── sprite_process.gd       # AI 1024 大图 → 64×64 真素材（抠底 + 吸附色板 + 对齐锚点）
+│   ├── sprite_process.gd       # AI 大图 → 真素材，按 kind 三条走法：64 sprite / 32 icon / 1280x720 bg
+│   │                           #   （抠底 + 吸附该 kind 的色板 + 对齐锚点；bg 只量化，不烧文字带）
 │   ├── palette_probe.gd        # 参考图 → 色板 / 网格间距探测
 │   ├── make_icon.gd            # 小白正面素材 → 128×128 游戏图标（同色板，可复现）
 │   ├── make_bus_layout.gd      # 生成 audio/default_bus_layout.tres（Master/BGM/SFX）
@@ -332,13 +388,15 @@ aigame/
 │   ├── fonts/fusion_pixel_12px_zh_hans.woff2  # 内置像素字体（[gui] theme/custom_font）
 │   ├── fonts/licenses/    # 字体许可证原件（Fusion Pixel / Ark Pixel / Cubic 11 / Galmuri）
 │   ├── icons/icon_128.png # 游戏图标（tools/make_icon.gd 生成）
-│   ├── backgrounds/       # 场景 `bg` 指向的 1280×720 满幅图（当前为空，缺图回落纯色）
+│   ├── backgrounds/       # 场景 `bg` 指向的 1280×720 满幅图 23 张（缺图仍回落纯色；色调有门禁）
 │   └── sprites/xiaobai/   # 小白 5 朝向 64×64 + 图集；preview/ 是审阅图（.gdignore，不进包）
 │
 ├── vibe_images/           # AI 出图中间产物（有 .gdignore，不导入、不打包；也已 .gitignore）
 │
 ├── docs/                  # 设计文档（有 .gdignore：里面有 1 MB 宣传海报，不能被导入器打进 pck）
 │   ├── 美术风格规范.md         # 色板 / 网格 / 描边 / 管线（出图前必读）
+│   ├── 音频素材与授权.md       # 15 BGM + 15 音效：逐曲九项授权、管线、映射（音频唯一出处）
+│   ├── 背景出图提示词.md       # 23 张背景可直接粘贴的源图提示词（作者自出图时按这份的措辞生成）
 │   ├── 世界观与剧情大纲.md
 │   ├── 分支叙事与游戏状态设计.md
 │   ├── 小白流浪猫生存物语-剧情脚本.md    # 完整剧本（文件名里没有空格）
@@ -366,8 +424,22 @@ aigame/
     ├── v1.8/              # 上线版：四平台 + web/ + modelscope/（只有上传说明）
     ├── v1.9/              # 手感与版式 + pck 瘦身首次出货
     ├── v2.0/              # 基准 1280×720 + 字号上字体网格 + 剧情收束
-    └── v2.1/              # 当前版本：素材接线 + 结局图鉴 + counts 撤下 + LICENSE + 对白背景撤掉；
-                           #   四平台 + web/ + modelscope/
+    ├── v2.1/              # 素材接线 + 结局图鉴 + counts 撤下 + LICENSE + 对白背景撤掉
+    ├── v2.2/              # 23 张背景 + 15 张道具图标进包，emoji 占位退场，
+    │                      #   对白文字带门禁 + 存档版本号对账
+    ├── v2.3/              # 背景返工第一轮（23 张重出，根因在出图管线不是渲染）
+    ├── v2.4/              # 背景块距落到源图自己的网格（23 张第二次重出 + 块距门禁）
+    ├── v2.5/              # 占位清理（`visual` 整层撤下）+ `stage` / `depth` 站位
+    │                      #   + 背景去阴暗（17 色板 / 保序抬暗部 / `bg_tone_check.gd`，23 张第三次重出）
+    ├── v2.6/              # 19 张背景换作者 Qwen-Image-2512 新图 + 文字带单锚色
+    │                      #   + 两处站位修正（s3_01 / s4_05）+ 版本号字面量 bug
+    ├── v2.7/              # 配乐与环境音恢复（15 BGM + 5 循环环境声 + 10 音效，全 CC0）
+    │                      #   + AudioManager 第 5 个 autoload + 场景/结局 `bgm` 必填
+    ├── v2.8/              # 背景管线只量化不改色（每图 16 色派生板 + 文字带逐色等比压暗）
+    │                      #   + 可选 `offset` 站位微调（5 个场景落值）
+    └── v2.9/              # 当前版本：选项贴右下角（688..1280 / 472..720）+ 每条选项 2px 白框
+                           #   + 状态栏五条同中心线与列宽；本版只出 Web
+                           #   四平台 + web/ + modelscope/ 每一版都是这一套目录
                            #   （发到创空间时上传用的 12 个文件在仓库根目录的 publish/，不在这里）
 ```
 
@@ -399,7 +471,12 @@ aigame/
   "day": 1,
   "time": "傍晚",
   "bg": "entrance_dusk",
-  "visual": "📦",
+  "bgm": "sad",              // 必填：AudioManager.BGM_TRACKS 的 id
+  "amb": "wind",             // 可选：AMBIENCE_TRACKS 的 id（环境声随场景淡入淡出）
+  "sfx": "car",              // 可选：进场时播一次的音效 id
+  "stage": "left",           // 仅 cat 视角：left / center / right（中心 x 320 / 640 / 960）
+  "depth": "near",           // 仅 cat 视角：near = 192 框脚底 y 440 / far = 128 框脚底 y 372
+  "offset": [0, 100],        // 可选，仅 cat 视角：微调像素 [dx, dy]（把脚底对齐背景的地面线）
   "speaker": "小白",
   "beats": ["节拍 1", "节拍 2"],
   "variants": {              // 可选，根据条件显示不同节拍
@@ -446,6 +523,18 @@ aigame/
 > （漏写不会让小白自己转过来面对玩家），且回照视角不许带 `pose`——她不在那些画面里。
 > 三条判据在 `ui_check._test_cat_poses()`：cat 场景必须声明、值必须在 `CAT_POSES` 里、每个朝向的文件
 > 必须真的存在，因为「未知名字 → 隐藏节点」是一种不报错的消失。
+> `stage` / `depth` 不是文件名而是**框**（2026-11-25 起，作者判「主角小白的位置有时候也不对」）：
+> 唯一出处是 `SceneController.cat_rect(stage, depth, offset)`（`CAT_STAGES` 三列 320/640/960 ×
+> `CAT_DEPTHS` 两档 near 192/440、far 128/372），视图与门禁共用它，**没有默认值**——拼错或漏写得到
+> 零号框，也就是小白不见，同样一声不响。判据并进 `ui_check._test_cat_poses()`：cat 场景两字段必填、
+> 回照视角禁止带、值必须在表里、六组 `cat_rect()` 全部落在插画带内且左列不与中列重叠、非法名字必须
+> 返回空矩形。
+> `offset` 是**可选**的第三项（2026-11-29 起，作者判「现在调整小白到合适位置，不要在天上飘着」）：
+> 两张全局深度锚点对不上每张背景自己的地面线，就按场景微调 `[dx, dy]` 整数像素，比如 s1_01 的
+> `[0, 100]` 把脚底从 440 落到巷子地面的 540。回照视角同样禁止带；形状不对（不是两个整数）静默
+> 落回零偏移，所以 `ui_check` 与 `playtest` 都断言形状，并按 `SceneController.cat_bottom_limit(rect,
+> choice_count)` 断言「框顶不进 HUD（y 200）、框底不压对白文字（y 548）与选项板（顶部按选项数收缩）」——
+> 这一列被哪块板先挡住就按哪块算，所以右列的脚底上限随选项数变。
 > **`beats` 不能为空**：空 beats 的场景一进树就自走，等于同一帧第二次换场景（见「GDScript 硬规则」），
 > `tools/ui_check.gd` 会直接拒绝。
 > 英文可选字段：`beats_en` / `text_en` / `speaker_en` / `time_en`，缺任一个就回落中文。
@@ -453,6 +542,9 @@ aigame/
 > `flags_add` 给出的每个标记必须被某个 `condition` 或 `data/endings.json` 读到
 > （`ui_check._test_flag_lifecycle()`——没人读就等于玩家按了没按，s4_03 的 `fear_human` 历史上是
 > 这么挂了四个版本）；反过来 `condition` 引用的标记必须真的有人给出（`_check_condition_vocabulary()`）。
+> **`bgm` 必填、`amb` / `sfx` 可选**（v2.7 起）：id 必须在 AudioManager 三张表里，
+> 文件、循环设置、数据引用与授权文档四向对账在 `ui_check._test_audio_assets()`；
+> `playtest` 进场景后断言实际播放值等于数据。授权与曲目映射见 [docs/音频素材与授权.md](docs/音频素材与授权.md)。
 > **尾声不要重读结局卡**：第七幕尾声的 `beats` 与该结局 `cat_text` / `echo_text` 之间最长公共片段
 > 有长度上限（`ui_check._test_epilogue_distinct()`）——尾声欠玩家的是结局卡只能概括的那场戏。
 
@@ -478,6 +570,8 @@ aigame/
 > **`death` 目前打不到**（已知限制，不是 bug 泄漏）：全剧本没有随时间掉血/掉体力的生存钟，
 > 只有选择带来的增减。`tools/reachability.py` 穷举 179,728 条路径，最低值只到
 > health 60 / stamina 25。它仍占结局图鉴一格，作为「体力耗尽」的兜底失败结局保留。
+> **每个结局必须写 `bgm`**（v2.7 起）：曲目 id 在 `AudioManager.BGM_TRACKS` 里，
+> `ui_check` 断言 9 个结局全部有曲目且至少 5 种不同情绪；`death` 用 `ending_dark`。
 
 ### 4. 场景流程
 
@@ -519,8 +613,10 @@ python3 tools/gen_scenes.py --check   # 只报告漂移与孤儿场景
 - 选择场景的每个 choice 必须包含 `text`、`effects`、`next`
 - `pose` 只在 `cam` 为 `cat` 时出现，取值 `front` / `three_quarter` / `left` / `right` / `back`，
   没有默认值；判据与消费路径见 §2
-- `visual` / `day` / `time` 由模板的 `VisualLabel` / `DayTimeLabel` 消费，新增字段时
-  要同时确认视图层有没有对应节点
+- `bg` / `pose` 是**素材文件名**，分别由模板的 `BackgroundImage` / `CatSprite` 消费；
+  `stage` / `depth` 是**站位枚举**，与 `pose` 一起决定 `CatSprite` 的框；`day` / `time` 由
+  `DayTimeLabel` 消费。新增字段时要同时确认视图层有没有对应节点（`visual` 曾是这种字段，
+  2026-11-25 连节点一起撤了，字段名不要复用）
 
 ### 3. GDScript 硬规则（违反会「静默失效」而非报错崩溃）
 
@@ -600,19 +696,24 @@ Agent 不碰账号与 token。
 
 ### 6. 导出流程
 
-导出命令、四平台 pck 体积核对、打包泄漏史（`.gdignore` 四目录 + `exclude_filter`）与分发建议
-以 [exports/README.md](exports/README.md) 为唯一出处，这里只留会被静默坑到的三条结论：
+导出命令、四平台 pck 体积核对、打包泄漏史（`.gdignore` 目录名单 + `exclude_filter`）与分发建议
+以 [exports/README.md](exports/README.md) 为唯一出处，这里只留会被静默坑到的四条结论：
 
 - 四个预设的 `exclude_filter` 必须同时排除 `tools/`、`exports/`、`publish/`、`docs/`，且
-  `exports/`、`publish/`、`docs/`、`assets/sprites/*/preview/` 四目录各自的 `.gdignore` 必须在位、
-  下面没有 `.import`——`export_filter="all_resources"` 打的是**被导入过的**图片，不看有没有代码
-  引用它。`ui_check._test_export_presets()` 逐条断言，别靠人记。
+  那一份名单里的每个目录（当前四处，含 `assets/sprites/xiaobai/preview/` 那一个审阅图目录）各自的
+  `.gdignore` 必须在位、下面没有 `.import`——`export_filter="all_resources"` 打的是**被导入过的**
+  图片，不看有没有代码引用它。`ui_check._test_export_presets()` 逐条断言，还会从磁盘上把
+  `assets/` 里所有 `preview/` 目录扫出来和名单对账，所以「加了新审阅图目录、名单没跟着加」
+  会直接红，别靠人记。
 - `publish/` **不要手抄**，只能由 `python3 tools/make_publish.py` 从 `exports/vX.Y/web/` 生成；
   发布物必须「被 git 跟踪 + 在仓库根目录 + 有名字」。
 - **Windows 的 `.exe` 文件图标换不掉**：4.4 桌面导出不改写 exe 资源段，预设
   `application/icon` 对它无效（macOS `.icns` 正常，见「已知限制」）。
-- Godot 对 `.gd` 脚本无条件打包，`exclude_filter` 挡不住——`tools/` 下脚本会进 pck
-  （约 90 KB，无场景引用不会执行），是已知取舍。
+- `tools/` 整个目录**不进包**：`exclude_filter` 把 `tools/*` 与 `res://tools/*` 两种写法都写全时，
+  `.tscn` 与 `.gd` 一起挡得住。判据、v2.6 逐条读 pck 索引的实测数字，以及「包体字节里数到
+  `tools/` 字样」为什么不算打包了脚本——都写在
+  [exports/README.md](exports/README.md) §6 末，此处不复述。所以导出包里跑不了 `tools/ui_check.tscn`，
+  那是预期结果，不是「修复没打进包」。
 
 ---
 
@@ -639,21 +740,52 @@ Agent 不碰账号与 token。
       **实际上传由用户本人执行**，开发侧不碰其账号）
 - [x] 内置像素字体 + 字形覆盖率门禁 — v1.8（Fusion Pixel 12px zh_hans + `tools/font_coverage.gd`，
       玩家可读文本全覆盖；基线数字见 docs/美术风格规范.md §五）
-- [x] 选项面板半透明后面透出场景占位图 — v1.8（`SceneController._refresh_visual_visibility()`，
-      `playtest` 断言 + `render_shot` 第 5 张图守住）
-- [ ] ~~美术资源（背景图、角色立绘、CG、NPC）~~ — **作者 2026-11-23 取消，不是推迟**。
-      `bg` 与 `pose` 的消费路径已经接好，缺图按设计回落纯色；要恢复制作直接从
-      `docs/美术风格规范.md` 的出图管线走，不需要再改代码
+- [x] 选项面板半透明后面透出场景占位图 — v1.8（当时的做法是 `SceneController._refresh_visual_visibility()`；
+      2026-11-24 起这个函数不再需要——素材自己就是画面，`set_background()` / `set_cat_sprite()`
+      各在 setter 里判「映射不到文件就隐藏节点」（`set_visual_icon()` 随图标层一起删了），`playtest`
+      断言 + `render_shot` 第 5 张图守住）
+- [x] ~~美术资源（背景图、道具图标）~~ — **v2.2 交付**（作者 2026-11-24 让素材重新开工，样张阶段批了
+      色板与出图规则）+ **v2.3 背景全部重出**（作者看线上截图说「背景显示有问题」）+
+      **v2.4 背景第二次重出**（作者第三次说同一句话；隔离试验量出丢的是几何不是轮廓）+
+      **v2.5 背景第三次重出**（作者判「颜色过于暗，可以色彩多一点」：描边墨色退出 bg 吸附表 +
+      环境色扩到 9 色 + 吸附前保序抬暗部；抬暗部已于 2026-11-29 随「只量化不改色」撤掉）+
+      **2026-11-29 管线改为只量化不改色**（每图 16 色派生板，作者原话见 §3 素材现状）。
+      块距与降采样的判据只写在 docs/美术风格规范.md §三 / §四，此处不复述：
+      23 张 1280×720 背景（每图 16 色派生板）全部走 `tools/sprite_process.gd` 管线；文字带压暗已撤（见 §3）。
+      **15 张道具图标连同 `visual` 字段、`VisualIcon` 节点在 v2.5 撤下**（作者：「这些原来代替用的
+      都没有清理干净」），剩下的素材层只有背景与小白。
+      「这一版是不是又出粗了」由 `ui_check._test_bg_grid()` 逐张量，「是不是又暗了」由
+      `tools/bg_tone_check.gd` 逐张量（导出前是六条 harness）；文字带那条门禁已于 2026-11-29
+      随压暗一起撤掉，留下的是可读性实测与五张超线名单，见 §3 与 docs/美术风格规范.md §四。
+      **角色立绘与结局 CG 仍是作者 2026-11-23 取消的状态**，`cg` 字段已随死字段清理撤下
+- [ ] **作者逐张验收这 23 张背景 + 24 个 cat 场景的站位** — 样张只批过风格与色板，整批没一张张看过；
+      v2.5 新增的 `stage` / `depth` 取值是我先按联系表判的，剩下 20 行需要作者改。
+      作者 2026-11-26 已判我拿不准的四格（s6_02 / s6_04 / s7_01 / s7_04）=「**窗下的地面**」，
+      量过行剖面（窗扇下沿 y≈330、地面光斑从 y≈368 起、`near` 脚底 440）之后**取值一字未改**。
+      v2.6 换了 19 张背景（作者 Qwen-Image-2512 源图过管线），其中两张的地面线变化让小白悬空，
+      已按 `cat_rect()` 脚底 440 改了两格：s3_01 left → **right**、s4_05 left → **center**（请复核）；
+      另有一处留作者判断：`alley_glass` 新图没有碎玻璃，而 s4_05 的节拍写着「碎玻璃划伤肉垫」。
+      2026-11-29 作者判「现在调整小白到合适位置，不要在天上飘着」：全局两张深度锚点对不上各背景的
+      地面线，新增可选 `offset` 字段；2026-11-29 作者又在 24 格联系表上圈出 15 格、用红点标出目标点，
+      按红点换算后重排（`offset` 场景 5 → **19**，远端 s4_03 / s5_04 / s7_04 / s7_07 改用 `far` 尺寸，
+      7 格按剧情改朝向；两张被板压低的脚底是 s4_01 536 / s6_02 548）；判据见「核心系统设计 §2」的 offset 一条。
+      交付物是背景联系表（按幕分组）+ 24 格站位联系表 + 游戏内真截图，最新一份审阅图在
+      `docs/review/v2.8/`（`bg_sheet_1..4.png` + `game_s1_01.png` + `stage_sheet.png`，均为
+      2026-11-29 新管线后重出；v2.6 的旧审阅图仍在 `docs/review/v2.6/`）；
+      改背景就从 `docs/美术风格规范.md` §四 的管线重出那一张，改站位就只改那一份 JSON 的
+      `stage` / `depth` / `offset` 三个值，两者都不需要改代码。改完跑
+      `Godot --path . --windowed res://tools/stage_sheet.tscn` 重出联系表（常驻工具，覆盖同一张图）
 - [x] 把角色素材接进场景 — v2.1（模板新增 `CatSprite`（192×192 = 64×64 素材 ×3，脚底 y 440、中心 x 320，
-      插画带左下），朝向由场景数据的 `pose` 导演；`visual` 的 emoji 仍居中作道具占位，两者并存）
+      插画带左下），朝向由场景数据的 `pose` 导演）
 - [ ] **小白 5 朝向按 2× 网格重出（128 画布）** — 作者 2026-11-22 定了显示 192px、先用现有 64×64 素材
       ×3 接入，所以这一项**不再是接素材的前置**；只有想要 256px 及以上（实测 ×4 起眼睛糊成黑块、
       描边断成粗 dashes，细节天花板到了）才需要重出。管线已支持 `canvas=128`
       （`tools/sprite_process.gd` 的 `BASELINE_RATIO` 与放大上限都按画布比例推导），要一起改的是
       `tools/make_icon.gd` 的图标与 docs/美术风格规范.md §三 的标注，风格需作者逐张验收
-- [ ] **场景 `visual` 的 15 个 emoji 换成像素图标** — 桌面版靠系统字体能画，网页版没有
-      彩色 emoji 字体就是方框；走 `tools/sprite_process.gd` 管线，风格与尺寸需作者先定
-      （`visual` 字号已是 120px，32×32 是否还合适属于这次要一起定的事）
+- [x] ~~场景 `visual` 的 15 个 emoji 换成像素图标~~ — 2026-11-24 做过（32×32 素材 ×4 显示在 128×128
+      的 `VisualIcon` 上），**v2.5 整个 `visual` 层撤下**（§3 素材现状）。留下的是那条零豁免的
+      覆盖率门禁：emoji 桶与 `FONT_TABLE` 的 `visual` 档一起删掉，所以现在数据里出现任何 emoji 都会红，
+      网页版「写着十六进制的方框」这个问题类别不存在了
 - [x] 选项列表的键盘导航 — v1.9（`FocusNav.chain()` + `buttons[0].grab_focus()`，↑↓ 移动、
       Enter / 空格确认；`playtest._exercise_choice_keyboard()` 真按键盘守住整条链）
 - [x] **所有承载文字的面板背景不透明** — v1.9（`ui_check._test_panel_opacity()`，
@@ -675,8 +807,13 @@ Agent 不碰账号与 token。
 - [x] 主菜单「结局图鉴」入口 — v2.1。九格由 `EndingGalleryUI.build()` 一处生成，
       结局画面与图鉴覆盖层共用，两处的格子文本逐格对账（`ui_check._test_ending_gallery()`）；
       真点一次按钮 + 真按一次 Esc 由 `playtest._exercise_main_menu()` 守住
-- [ ] ~~音频素材（BGM、音效；总线与音量控制已就位）~~ — **作者 2026-11-23 取消，不是推迟**。
-      总线（Master / BGM / SFX）与音量设置仍就位，要恢复制作时只需往 `audio/` 加素材
+- [x] **音频素材（BGM、环境声、音效）** — v2.7 交付，推翻 2026-11-23 的取消决定。15 首 BGM +
+      5 个循环环境声 + 10 个一次性音效，全部 CC0 1.0；`AudioManager` 第 5 个 autoload；
+      场景必须有 `bgm`，结局必须有 `bgm`；`ui_check._test_audio_assets()` 与 `playtest` 各守一道。
+      逐曲授权、管线与映射见 [docs/音频素材与授权.md](docs/音频素材与授权.md)
+- [ ] **作者试听验收 15 首 BGM + 10 个音效与场景映射** — 授权与门禁只能证明「合法且接线正确」，
+      风格是否贴合三段要求（去月球式 / 猫咪后院式 / 夜廻式）需要作者亲耳听；
+      改映射只动场景 JSON 的 `bgm` / `amb` / `sfx` 与结局 `bgm`，不用改代码
 - [ ] Windows `.exe` 的文件图标（4.4 的 Windows 导出不改写 exe 资源段，需外部 PE 资源工具；本机无 Windows 未验证）
 - [ ] 场景过渡特效
 
@@ -693,14 +830,14 @@ Agent 不碰账号与 token。
 
 ---
 
-## 已知限制（v2.1，别当成 bug 反复查）
+## 已知限制（v2.9，别当成 bug 反复查）
 
 | 现象 | 原因 | 处理 |
 |------|------|------|
 | 自适应档下像素不是绝对锐利 | 「窗口随便拖」和「每个素材像素严格对齐整数格」在数学上不能同时成立：画面按 1.5625 这样的倍率放大，像素宽窄会差 1 px | 这是 v1.7 的选择（玩家的需求优先）。要绝对锐利就在设置里切「整数倍」档，或钉 2×/3×/4×/6×；`render_shot` 截的 5 张图始终是 1280×720 的 1× 画面，版式与真机一致 |
 | 1080p 上 1280×720 只有 1.5 倍，不是整数倍 | 基准从 640×360 升上来换来的：640 基准在 1080p 恰好 ×3，1280 基准只能 ×1.5。引擎的 `content_scale_stretch` 只有 INTEGER / FRACTIONAL 两档，**没有「吸附到 1.5」这种写法** | 保持。1.5 倍是最近邻复制的像素排布不均（笔画有的 2px 有的 3px），不是抗锯齿糊：字号已经全部在 12px 网格上，栅格化本身是均匀的。要绝对整倍只能 2560×1440 及以上，或把窗口钉 1×/2× 用「整数倍」档 |
-| 选项面板的高度每个场景不一样（2 个选项 120、4 个 248） | 作者 2026-11-22 定的：16 个选项场景里 13 个只有 2 个选项，按 4 个钉死就是在插画上盖一块空板 | 保持。下沿钉在 708、只往上收缩，所以选择时刻面板不会下移；`playtest._check_choice_band()` 盯「面板高 == 内容高」，空板回来必红 |
-| 对白文字下面没有背景板，直接压在场景底色上 | 作者 2026-11-23 圈着 s1_01 的截图说「把这个文字的背景去掉」；模板 `DialoguePanel` 因此是纯 `Control`，位置 / 尺寸 / 锚点一字未动，只是不再画东西 | 保持。右侧**选项**板的深色板不在圈内，仍然保留。不要「顺手补一块背景」——`_test_template_scene()` 断言节点类型，ColorRect 会 FAIL。真做了背景图之后，台词就叠在插画上，可读性要重新评估 |
+| 选项面板的高度每个场景不一样（2 个选项 120、4 个 248） | 作者 2026-11-22 定的：16 个选项场景里 13 个只有 2 个选项，按 4 个钉死就是在插画上盖一块空板 | 保持。下沿钉在 720（画布底）、只往上收缩，所以选择时刻面板不会下移；`playtest._check_choice_band()` 盯「面板高 == 内容高」与「按钮并集 == 面板矩形」，空板或外圈黑底回来必红 |
+| 对白文字下面没有背景板，直接压在插画上 | 作者 2026-11-23 圈着 s1_01 的截图说「把这个文字的背景去掉」；模板 `DialoguePanel` 因此是纯 `Control`，位置 / 尺寸 / 锚点一字未动，只是不再画东西 | 保持。右侧**选项**板的深色板不在圈内，仍然保留。不要「顺手补一块背景」——`_test_template_scene()` 断言节点类型，ColorRect 会 FAIL。可读性现在靠 2px 描边；背景文字带的压暗与门禁已于 2026-11-29 撤掉，五张图带内偏亮（名单与数值见 §3） |
 | 非 16:9 窗口里画面两侧（或上下）有黑边 | `stretch/aspect="keep"` 绝不拉伸，这是美术硬规则 | 保持。黑边是窗口形状的问题，不是倍率算错；`window_probe._test_visible()` 断言「画面恰好填满一条边」，两条边都没填满才算 bug |
 | 窗口比工作区大时会被代码改小 | 那种尺寸画面必然有一部分在屏幕外、标题栏够不着，玩家什么也做不了 | 保持，且**只**在这一种情况动窗口；`clamp_keep_ratio()` 按比例夹，不改形状 |
 | `death` 结局打不到 | 没有随时间掉血/掉体力的机制，穷举 179,728 条路径最低只到 health 60 / stamina 25 | 保留为兜底失败结局；要真做得加生存钟 |
@@ -709,8 +846,10 @@ Agent 不碰账号与 token。
 | 桌面版下载不要指望魔搭创空间 | 静态空间承载不了 68–176 MB 那个量级的文件：实测线上 `小白流浪猫生存物语.exe`（95 MB）、`linux/…x86_64`（68 MB）、`macos/….app/Contents/MacOS/小白：流浪猫生存物语`（170 MB，**无扩展名**）全 **404**，只有 2 MB 的散装 `.pck` 能 serve（206） | 保持：空间只放网页版（作者 2026-11-19 确认「只是网页版每次用最新版」）。桌面包留在本地 `exports/vX.Y/`，要分发走 itch.io / Steam 或单独的文件托管 |
 | Windows `.exe` 的文件图标还是 Godot 机器人 | 4.4 桌面导出不改写 exe 的 `.rsrc`：`embed_pck` 两种取值下产出的 exe 都与导出模板逐字节相同，预设 `application/icon` 填 PNG/`.ico` 都不生效 | 已知引擎限制；macOS `.icns` 与 pck 内项目图标都是小白。要换需外部 PE 资源工具，本机无法验证，未做 |
 | 网页版「全屏」与「画面缩放」的窗口尺寸部分不起作用 | 网页的窗口归浏览器/页面：`Window.set_size()` 只缩小引擎自己的 viewport，画布仍挂在浏览器给的位置（v1.8 实测：要 640×360 之后 `win=(640,360)` 而画布还是 1242×1326） | 保持。`manages_window()` 在 `web` 返回 false；字号 / 音量 / 语言 / 打字机 / 整数倍清晰度仍生效。已在空间 README 对玩家说明 |
-| 网页版场景 `visual` 的 15 个 emoji 显示成写着十六进制的方框 | 浏览器不给 Godot 任何系统字体，任何 CJK 字体都不画 emoji；桌面版靠系统回退能画 | 已知占位，等 32×32 像素图标替换。`font_coverage` 对它显式豁免并按字段来源判定，字体本身缺一个字仍会 FAIL |
 | 网页版存档会随浏览器/缓存清掉 | Web 的 `user://` 落在 IndexedDB，换浏览器、换设备即不通用 | Web 固有行为，不是 bug；空间 README 已提示 |
+| 网页版刚进去没有声音，按一下键才响 | 浏览器自动播放策略：AudioContext 在首次用户手势前是挂起的 | `AudioManager._unhandled_input` 在首次按键/点击后重新起播当前曲目，不是 bug |
+| 网页版首次加载比 v2.6 慢一截 | 音频让 pck 增加约 22 MB（15 BGM 20.8 MB + 15 音效 1.6 MB） | 保持。素材全部本地化（Web 不依赖外链）；ModelScope 空间仍只放网页版 |
+| 某首 BGM 只播一遍就停 | `.import` 的 `loop=true` 丢了，引擎不会报错 | `ui_check._test_audio_assets()` 读运行期 `AudioStreamOggVorbis.loop` 断言；重新导入即可 |
 | 选项列表按回车「没反应」，但方向键有效 | 4.4 `BaseButton` 的键盘确认只认真 `InputEventKey`（伪造 `InputEventAction` 在类型转换那步被丢掉），且按下只标记、**抬起**才 emit `pressed` | v1.9 已修（`FocusNav.chain()` + `grab_focus()`）。写自检时必须 down+up 各发一帧、`keycode` 与 `physical_keycode` 都填，见「GDScript 硬规则」 |
 
 ---
@@ -729,6 +868,15 @@ Agent 不碰账号与 token。
 这是 Godot 的「静默失效」：GDScript 解析失败只打印一行错误，节点会正常存在但没有脚本。
 按 [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md) 的「Godot 静默失败速查表」排查，
 最小动作是跑一次 `tools/ui_check.tscn`——它会检查每个脚本能否 `can_instantiate()`、每个 autoload 是否存在。
+
+### Q: 音乐不响 / 只播一遍 / 想换某场的曲子？
+- **不响**：先看音量设置（BGM 滑条）与场景 JSON 的 `bgm` 是否为空；网页版首次进入被浏览器拦截属正常，
+  按一下键即可。`ui_check` 会检查 id ↔ 文件 ↔ 授权文档，`playtest` 会检查「进场景后实际播放值」。
+- **只播一遍**：`.import` 的 `loop=true` 丢了。跑 `ui_check` 看是哪首，重新导入即可；
+  15 首 BGM 与 5 个环境声都必须循环，其余音效必须不循环。
+- **换曲子 / 换音效**：只改场景 JSON 的 `bgm` / `amb` / `sfx` 或结局的 `bgm`，id 取自
+  `AudioManager` 的三张表；**没有现成 id 就要先加文件、改表、补授权文档**（`ui_check` 四向对账）。
+  风格取向与排除理由见 [docs/音频素材与授权.md](docs/音频素材与授权.md)。
 
 ### Q: 像素显示模糊 / 窗口尺寸不对？
 先分清是**缩放**糊还是**字形**糊，修法完全不同：
@@ -760,13 +908,14 @@ v1.6.1 曾把第一种当 bug 修、把玩家锁死在四个尺寸上，已被 v
 白名单里的必须 `0 < a < 1`（被顺手改成 1.0 同样失败），其余必须 `a == 1.0`；
 `SceneController.ECHO_OVERLAY_COLORS` 那张运行期查表另外单独断言。
 两类容易误伤的要分清：`font_color` 上 0.8–0.9 的 alpha 是**文字**的弱化，不是背景，不归这条管；
-「占位图只在 `visual` 有值时显示」是可见性逻辑（`_refresh_visual_visibility()`），不是透明度逻辑
-——2026-11-22 选项列搬进底部带之后，它已经不需要为选项让位了。
+「素材映射不到文件就隐藏节点」是可见性逻辑（`set_background()` / `set_cat_sprite()` 两个 setter
+各写一遍，2026-11-24 起不再有 `_refresh_visual_visibility()` 这个集中函数；`set_visual_icon()`
+随道具图标层一起在 2026-11-25 删掉），不是透明度逻辑——2026-11-22 选项列搬进底部带之后，它已经不需要为选项让位了。
 第三种情况是**根本没有背景**：v2.1 起模板的 `DialoguePanel` 是纯 `Control`（作者要求去掉对白
 文字下面那块深色板），位置与尺寸一字未动，`_test_panel_opacity()` 摊平时看不到它。别为了让它
 「过透明度检查」把 `ColorRect` 加回来——加回来正是这条要拦的形状，所以门禁改成断言**节点类型**
-（`_test_template_scene()`：是 ColorRect 就 FAIL）。反向验证做过：临时改回 ColorRect →
-`checks=3016 failures=1`。
+（`_test_template_scene()`：是 ColorRect 就 FAIL）。反向验证做过：临时改回 ColorRect → 这一条变红、
+其余不动（当期计数见 [devlog/制作流程与审查规范.md](devlog/制作流程与审查规范.md) 第二节）。
 
 ### Q: 选项列表按回车没反应，但 ↑↓ 有效？
 两件事，都是「没反应但不报错」，v1.9 实测：
@@ -803,7 +952,7 @@ v1.6.1 曾把第一种当 bug 修、把玩家锁死在四个尺寸上，已被 v
 ### Q: AI 直接生成的图片能当素材用吗？
 不能。1024 出图网格不对齐、背景抠不干净、配色每张不一样，**必须过
 `tools/sprite_process.gd` 管线**（块距探测 → 众数降采样 → 抠底 → 吸附色板 → 整数放大 +
-脚底基线），命令与验收标准（`64×64 RGBA`、`distinct_raw_colors ≤ 10`）以
+脚底基线），命令与验收标准（尺寸按 kind 的画布、色数上限也按 kind 分两套）以
 [docs/美术风格规范.md](docs/美术风格规范.md) §四为准。
 
 ### Q: 如何修改结局条件？
@@ -828,7 +977,8 @@ v1.6.1 曾把第一种当 bug 修、把玩家锁死在四个尺寸上，已被 v
 ### Q: pck 为什么一版比一版大？
 判据一句话：**只要 `export_filter="all_resources"` 在，任何被导入过的图片都会进每个平台的包**，
 不管有没有代码引用它。闸门是「四目录 `.gdignore` + 四预设 `exclude_filter` 列全 `tools/*`、
-`exports/*`、`publish/*`、`docs/*`」，`ui_check._test_export_presets()` 成对断言。
+`exports/*`、`publish/*`、`docs/*`」，`ui_check._test_export_presets()` 成对断言，并且还会拿磁盘上
+真实存在的 `preview/` 目录跟名单对账（名单是手写的，漏登记=审阅图进包）。
 诊断：导出日志 `grep -c "res://exports/"`，或在 pck 字节里数 `exports/v1` / `res://docs` 出现次数。
 历次泄漏（icns 数据、Web PNG 索引条目、`publish/`、`docs/` 海报 −40.1%）的完整数字与叙事见
 [exports/README.md](exports/README.md)「包体大小」一节。
@@ -855,8 +1005,10 @@ v1.8 已修，根因与判据见「设置系统 → 平台差异」：`Window.se
 
 ### Q: 网页版中文变成写着十六进制的方框？
 浏览器不给 Godot 任何系统字体，缺字形不报错只画方框——v1.8 起已内置像素字体，机制与
-覆盖率门禁见 [docs/美术风格规范.md](docs/美术风格规范.md) §五。剩下的方框只应是场景 `visual`
-的 emoji 占位（见「待完成内容」）。
+覆盖率门禁见 [docs/美术风格规范.md](docs/美术风格规范.md) §五。2026-11-24 起门禁没有豁免，
+所以方框只可能意味着**真的缺字**：跑 `tools/font_coverage.gd`，它会按码点报出在哪个文件。
+（曾经的「场景 `visual` 的 emoji 算美术占位、显式放行」已随 emoji 一起撤下；那个字段本身也在
+2026-11-25 随道具图标层一起删了，但放行没有跟着回来——删掉的是一个字段，不是一条豁免。）
 
 ### Q: 改了图标设置，Windows 的 exe 图标还是 Godot？
 引擎限制不是配置问题：4.4 桌面导出不改写 exe 资源段（实测 exe 与导出模板逐字节相同）。
@@ -888,6 +1040,9 @@ macOS `.icns` 正常，可解 `ic07` 与源图比像素核对。详见「已知�
 | 文案表 | `data/i18n/zh.json` + `data/i18n/en.json` |
 | 游戏图标 | `assets/icons/icon_128.png`（`tools/make_icon.gd` 生成） |
 | 音频总线 | `audio/default_bus_layout.tres`（`tools/make_bus_layout.gd` 生成） |
+| 音频播放器 | `scripts/core/AudioManager.gd`（autoload：BGM / 环境声 / 音效 + 按钮自动绑定） |
+| 音频素材与授权 | `docs/音频素材与授权.md`（逐曲九项、管线、映射、SHA-256；`ui_check` 读它） |
+| 音频素材文件 | `audio/bgm/`（15 首 OGG）+ `audio/sfx/`（5 循环环境声 + 10 一次性音效） |
 | 静态自检 | `tools/ui_check.gd` + `tools/ui_check.tscn` |
 | 可玩性测试 | `tools/playtest.gd` + `tools/playtest.tscn` |
 | 真窗口缩放验证 | `tools/window_probe.gd` + `tools/window_probe.tscn` |
@@ -903,18 +1058,23 @@ macOS `.icns` 正常，可解 `ic07` 与源图比像素核对。详见「已知�
 | 上传包生成器 | `tools/make_publish.py`（从最新 `exports/vX.Y/web/` 拷齐 + 重写清单；`--check` 是传之前的门禁） |
 | 上传说明 | `exports/vX.Y/modelscope/上传说明.md`（只有这一份文档，文件本体在 `publish/`） |
 | 美术风格规范 | `docs/美术风格规范.md`（色板 / 网格 / 描边 / 管线） |
-| 素材管线 | `tools/sprite_process.gd` + `tools/palette_probe.gd` |
+| 素材管线 | `tools/sprite_process.gd` + `tools/palette_probe.gd`（色板按 kind 走：sprite 9 色、icon 18 色、bg 每图 16 色派生、无固定表） |
 | 角色素材 | `assets/sprites/xiaobai/`（5 朝向 64×64 + `xiaobai_sheet.png`） |
+| 背景素材 | `assets/backgrounds/`（23 张 1280×720，由场景数据的 `bg` 点名） |
+| 小白站位 | `SceneController.CAT_STAGES` / `CAT_DEPTHS` / `cat_rect()` / `cat_offset()` / `cat_bottom_limit()`（数据字段 `stage` / `depth` / `offset`） |
+| 站位验收联系表 | `tools/stage_sheet.tscn` → `docs/review/v2.8/stage_sheet.png`（24 格，改完数据重跑即覆盖） |
+| 背景色调门禁 | `tools/bg_tone_check.gd`（墨色占比 / 平均亮度 / 暗部占比 / 单色占比 / 色数五条门槛的定义处） |
 | 流程与审查规范 | `devlog/制作流程与审查规范.md` |
-| 开发日志索引 | `devlog/README.md`（v01–v17 一览） |
+| 开发日志索引 | `devlog/README.md`（v01–v25 一览） |
 | 网页版上线记录 | `devlog/v14_网页版上线与自带像素字体/README.md` |
-| 本版（v2.1）记录 | `devlog/v17_素材接线与结局图鉴/README.md` |
+| 本版（v2.8）记录 | `devlog/v24_背景只量化与站位微调/README.md` |
 | 剧情脚本 | `docs/小白流浪猫生存物语-剧情脚本.md`（文件名里没有空格） |
 | 结局数据 | `data/endings.json` |
 | 场景数据 | `data/scenes/act1-7/` |
 
-**autoload 只有 4 个**：`GameManager`、`StateManager`、`DataLoader`、`SettingsManager`
-（顺序即启动顺序，`SettingsManager` 最后，因为它要用 `DataLoader` 读 i18n）。
+**autoload 只有 5 个**：`GameManager`、`StateManager`、`DataLoader`、`SettingsManager`、`AudioManager`
+（顺序即启动顺序，`SettingsManager` 排在 `AudioManager` 前：后者要读玩家保存的 BGM/SFX 音量；
+`SettingsManager` 又要用 `DataLoader` 读 i18n）。
 `EventBus` 在 v1.3「修复全部 28 个 Bug」那一轮删除（提交 bc66937）——它只转发信号、没有状态，
 留着就多一个「看起来存在其实是 Nil」的坑。给 autoload 脚本写同名 `class_name` 会让单例被"遮蔽"而永不实例化。
 
@@ -924,13 +1084,30 @@ macOS `.icns` 正常，可解 `ic07` 与源图比像素核对。详见「已知�
 
 版本记录的**唯一权威出处是 [exports/README.md](exports/README.md) 的「当前版本」表**
 （含每版内容、门禁计数与工具/AI 平台标注），本文件不再复述。速览：
-v2.1（2026-11-23，当前）= 素材接线 + 结局图鉴 + counts 撤下 + LICENSE + 对白背景撤掉；
+v2.9（2026-11-29，当前）= 底部带两块底板都撤掉（对白区与选项区都不画背景）、选项贴画布右下角
+（688..1280 / 472..720）且每条统一 2px 白框、状态栏五条与文字同中心线同列宽；小白站位复查
+（s6_02 / s6_04 / s7_03 / s7_04 落到地面，`offset` 共 9 个场景；s6_04 因 4 选项板占右列改站左列）；
+文字带压暗与其门禁撤掉；小白站位按作者红点重排（15 格、`offset` 19 个场景）；门禁 3598 / 1969；
+v2.8 = 背景管线只量化、不改色：每图 16 色派生板（撤掉共用 17 色板与暗部
+抬升）+ 文字带逐色等比压暗，23 张按新管线重出 + 可选 `offset` 站位微调（5 个场景落值）+
+`bg_tone_check` 门槛按「只拦事故」重校（墨色 0% / 亮度 ≥32 / 暗部 ≤88% / 单色 ≤60% / 色数 ≥12）；
+v2.7（2026-11-27）= 配乐与环境音恢复：15 BGM + 5 循环环境声 + 10 音效（全 CC0）+
+`AudioManager` 第 5 个 autoload + 场景/结局 `bgm` 必填 + 按钮/剧情音效接线 + 音频四向门禁；
+v2.6（2026-11-27）= 19 张背景换作者 Qwen-Image-2512 手动重出的源图（4 张沿用 v2.5）+
+文字带单锚色压暗 + 色数门槛 8 → 6 + 两处站位修正（s3_01 / s4_05）+ 版本号字面量 bug；
+v2.5（2026-11-26）= 占位物清干净 + 小白按场景站位 + 背景去阴暗：`visual` 图标整层撤下、
+`stage` / `depth` 两个新字段 + `cat_rect()`、描边墨色退出 bg 吸附表 + 环境 9 色 + 保序抬暗部 +
+`bg_tone_check.gd`（导出前门禁升到七条），23 张背景第三次重出；
+v2.4（2026-11-25）= 背景第二次返工：块距落到源图自己的网格 + `_test_bg_grid()` 门禁，23 张重出（块距的权威出处是 docs/美术风格规范.md §三，不复述）；
+v2.3（2026-11-25）= 背景返工第一轮（`BG_BLOCK` 20 → 8 + 块内众数 + `_despeckle()`），作者判「还是看不出来」；
+v2.2（2026-11-25）= 23 张背景 + 15 张道具图标进包 + emoji 占位退场 + 对白文字带门禁 + 存档版本号对账；
+v2.1（2026-11-23）= 素材接线 + 结局图鉴 + counts 撤下 + LICENSE + 对白背景撤掉；
 v2.0（2026-11-20）= 基准 1280×720 + 字号上字体网格 + 剧情收束；
 v1.9 = 手感与版式 + pck 瘦身首次出货；
 v1.8 = 网页版上线 + 内置像素字体；
-v1.7 = 窗口归玩家与分数倍自适应；v1.6 = 设置系统与暂停菜单。完整 v1.0→v2.1 见上述表格。
+v1.7 = 窗口归玩家与分数倍自适应；v1.6 = 设置系统与暂停菜单。完整 v1.0→v2.8 见上述表格。
 
 ---
 
-**最后更新：** 2026-11-23  
+**最后更新：** 2026-11-29  
 **维护者：** 任何 AI 助手/agent 均可接手

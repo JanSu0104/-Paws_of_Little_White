@@ -212,22 +212,18 @@ func _advance_to_choices(scene: Node) -> bool:
 			return true
 		if scene.is_showing_choices:
 			await get_tree().process_frame
-			_check(_visual_is_up(scene) == (String(scene.scene_data.get("visual", "")) != ""),
-				"%s: 选项列移到右下带之后不再盖住占位图，它该继续按 visual 显示" % scene.scene_id)
 			_check_choice_band(scene)
 			return true
 		if guard == 0:
-			_check(_visual_is_up(scene) == (String(scene.scene_data.get("visual", "")) != ""),
-				"%s: 推节拍时占位图该按数据里的 visual 显示" % scene.scene_id)
 			_check_cat_sprite(scene)
 		await _press(SettingsManager.ACTION_ADVANCE)
 	return false
 
 
-## 小白 is directed per scene, and both ways she can vanish are silent: an unknown pose name maps to
-## "" and set_cat_sprite() then hides the node, and an echo camera must not show her at all. So this
-## asks the live node rather than the data - the texture has to be bound in cat scenes and the node
-## has to be hidden in every human_pov / monitor / memory / bird shot.
+## 小白 is directed per scene, and every way she can be misplaced is silent: an unknown pose name
+## maps to "" and set_cat_sprite() then hides the node, an unknown stage/depth collapses the box to
+## zero, and a rect that ignores the data puts her on the wall instead of the ground. ui_check only
+## live-measures s1_01, so this is where all 24 cat scenes get their rect read back from the node.
 func _check_cat_sprite(scene: Node) -> void:
 	var node := scene.get_node_or_null("CatSprite") as TextureRect
 	if node == null:
@@ -237,18 +233,32 @@ func _check_cat_sprite(scene: Node) -> void:
 		_check(node.texture != null and node.visible,
 			"%s: cat 视角（pose '%s'）小白没出现——素材没绑上，或名字不在 CAT_POSES 里"
 			% [scene.scene_id, String(scene.scene_data.get("pose", ""))])
+		var rect := node.get_global_rect()
+		var want: Rect2 = SceneControllerScript.cat_rect(
+			String(scene.scene_data.get("stage", "")), String(scene.scene_data.get("depth", "")),
+			SceneControllerScript.cat_offset(scene.scene_data.get("offset")))
+		_check(rect.is_equal_approx(want) and rect.size.x > 0.0,
+			"%s: stage='%s' depth='%s' 应该是 %s，节点实际是 %s"
+			% [scene.scene_id, String(scene.scene_data.get("stage", "")),
+				String(scene.scene_data.get("depth", "")), str(want), str(rect)])
+		# The bottom is whatever blocks her column first: the dialogue text on the left/centre,
+		# the choice panel on the right - same limit SceneController gives both tools.
+		var bottom_limit := SceneControllerScript.cat_bottom_limit(rect, (scene.scene_data.get("choices", []) as Array).size())
+		_check(rect.position.y >= 200.0 and rect.end.y <= bottom_limit + 0.5,
+			"%s: 小白占 y %.1f..%.1f，越过可用带（顶 200，底 %.0f——对白文字或选项板）"
+			% [scene.scene_id, rect.position.y, rect.end.y, bottom_limit])
 	else:
 		_check(not node.visible,
 			"%s: 回照视角 cam=%s 里还画着小白，她不参与这些画面" % [scene.scene_id, String(scene.scene_data.get("cam", ""))])
 
 
 ## The empty slab the old layout left over is gone only if the panel really shrank: two options
-## must produce two buttons' height, still standing on the dialogue band's bottom margin.
+## must produce two buttons' height, and the column has to stand in the canvas' bottom-right
+## corner - nothing behind a choice but the button itself.
 func _check_choice_band(scene: Node) -> void:
 	var panel := scene.get_node_or_null("ChoicePanel") as Control
 	var list := scene.get_node_or_null("ChoicePanel/ChoiceList") as VBoxContainer
-	var dialogue := scene.get_node_or_null("DialoguePanel") as Control
-	if panel == null or list == null or dialogue == null:
+	if panel == null or list == null:
 		_fail("%s: 选项面板结构不全，量不了收缩" % scene.scene_id)
 		return
 	var count: int = list.get_child_count()
@@ -258,9 +268,10 @@ func _check_choice_band(scene: Node) -> void:
 	var rect := panel.get_global_rect()
 	_check(is_equal_approx(rect.size.y, want),
 		"%s: %d 个选项的面板高 %.1f，按内容应是 %.1f——空盒又回来了" % [scene.scene_id, count, rect.size.y, want])
-	_check(is_equal_approx(rect.end.y, dialogue.get_global_rect().end.y),
-		"%s: 选项面板下沿 %.1f 与对白框 %.1f 不同底"
-		% [scene.scene_id, rect.end.y, dialogue.get_global_rect().end.y])
+	var base: Vector2 = GameManager.BASE_VIEWPORT
+	_check(is_equal_approx(rect.end.x, base.x) and is_equal_approx(rect.end.y, base.y),
+		"%s: 选项列右下角在 (%.1f, %.1f)，不是画布角 (%.1f, %.1f)——选项要贴最右下角"
+		% [scene.scene_id, rect.end.x, rect.end.y, base.x, base.y])
 	# The line above only proves the panel matches the formula the same code computed. This asks
 	# the layout what it actually got: ChoiceList grows to its content (grow_vertical = both), so
 	# a panel sized smaller than that content does not clip the buttons - it lets them stick out
@@ -271,10 +282,40 @@ func _check_choice_band(scene: Node) -> void:
 		"%s: %d 个选项把列表撑到 %.1f..%.1f，面板只有 %.1f..%.1f——按钮画在面板外"
 		% [scene.scene_id, count, list_rect.position.y, list_rect.end.y, rect.position.y, rect.end.y])
 
-
-func _visual_is_up(scene: Node) -> bool:
-	var visual: Label = scene.get_node_or_null("VisualLabel")
-	return visual != null and visual.visible
+	# 「白框外面不要多出来黑色的多余的东西」: every option is one framed box, so the frame must be
+	# the outermost pixel in every state, and the panel may not cover a single pixel the buttons
+	# do not cover. The old build failed both - the default theme framed only the focused button
+	# and the ChoicePanel ColorRect showed as a slab around them.
+	for child in panel.get_children():
+		_check(not (child is ColorRect),
+			"%s: ChoicePanel 里还挂着 ColorRect（%s）——白框外面不许有底色" % [scene.scene_id, child.name])
+	var union := Rect2()
+	for i in list.get_child_count():
+		var button := list.get_child(i) as Button
+		if button == null:
+			_fail("%s: 选项列表里混进了非按钮节点" % scene.scene_id)
+			continue
+		var style := button.get_theme_stylebox("normal") as StyleBoxFlat
+		var framed := style != null \
+			and style.border_width_left == SceneControllerScript.CHOICE_BORDER_PX \
+			and style.border_width_top == SceneControllerScript.CHOICE_BORDER_PX \
+			and style.border_width_right == SceneControllerScript.CHOICE_BORDER_PX \
+			and style.border_width_bottom == SceneControllerScript.CHOICE_BORDER_PX
+		_check(framed, "%s: 选项 '%s' 的常态没有 %dpx 白框——白框必须是最外层"
+			% [scene.scene_id, button.text, SceneControllerScript.CHOICE_BORDER_PX])
+		if style != null:
+			_check(is_equal_approx(style.bg_color.a, 1.0),
+				"%s: 选项 '%s' 的框内底色 alpha=%.2f——盖着文字的底色必须不透明"
+				% [scene.scene_id, button.text, style.bg_color.a])
+			_check(style.corner_radius_top_left == 0 and style.corner_radius_bottom_right == 0,
+				"%s: 选项 '%s' 还带着圆角，不是像素方框" % [scene.scene_id, button.text])
+		var focus := button.get_theme_stylebox("focus") as StyleBoxFlat
+		_check(focus != null and focus.border_width_left == SceneControllerScript.CHOICE_BORDER_PX,
+			"%s: 选项 '%s' 的焦点框不是同尺寸的描边，键盘选中时看不见" % [scene.scene_id, button.text])
+		var box := button.get_global_rect()
+		union = box if i == 0 else union.merge(box)
+	_check(union.is_equal_approx(rect),
+		"%s: 按钮合起来占 %s，面板却是 %s——多出来的那一圈就是「多余的黑」" % [scene.scene_id, str(union), str(rect)])
 
 
 func _press(action: String) -> void:
@@ -325,7 +366,21 @@ func _enter(sid: String, prepared: Dictionary = {}) -> Node:
 	var landed := await _await_scene(sid)
 	if landed == null:
 		_fail("%s: 进不去这个场景（current_scene 不是它）" % sid)
+	else:
+		_check_scene_audio(sid)
 	return landed
+
+
+## The director fields `bgm` / `amb` are only strings until a scene plays them. A typo, or a
+## language re-read that restarts the track, shows up here rather than in a silent game.
+func _check_scene_audio(sid: String) -> void:
+	var data: Dictionary = GameManager.scenes_data.get(sid, {})
+	var want_bgm := String(data.get("bgm", ""))
+	_check(AudioManager.current_bgm == want_bgm,
+		"%s: BGM 是 '%s'，数据要求 '%s'" % [sid, AudioManager.current_bgm, want_bgm])
+	var want_amb := String(data.get("amb", ""))
+	_check(AudioManager.current_amb == want_amb,
+		"%s: 环境声是 '%s'，数据要求 '%s'" % [sid, AudioManager.current_amb, want_amb])
 
 
 func _await_scene(sid: String) -> Node:
@@ -719,6 +774,7 @@ func _playthrough(policy: String) -> String:
 			await get_tree().process_frame
 			continue
 		if scene.get("ending_id") != null:
+			_check_ending_audio(String(scene.ending_id))
 			return String(scene.ending_id)
 		if scene.get("scene_id") == null:
 			return ""
@@ -741,6 +797,18 @@ func _playthrough(policy: String) -> String:
 
 
 # --------------------------------------------------------------------- endings
+
+func _check_ending_audio(ending_id: String) -> void:
+	var want := ""
+	for entry in GameManager.endings_data:
+		if String((entry as Dictionary).get("id", "")) == ending_id:
+			want = String((entry as Dictionary).get("bgm", ""))
+			break
+	_check(want != "", "结局 '%s' 没有 bgm" % ending_id)
+	_check(AudioManager.current_bgm == want,
+		"结局 '%s': BGM 是 '%s'，数据要求 '%s'" % [ending_id, AudioManager.current_bgm, want])
+	_check(AudioManager.current_amb == "", "结局画面还留着环境声 '%s'" % AudioManager.current_amb)
+
 
 ## 每个结局用自己的条件喂一次判定：要么正好命中，要么被更高优先级的结局抢先。
 ## 顺带确认终幕路由：结局定了之后，必须先被送到该结局的终幕。

@@ -12,7 +12,6 @@ const FONT_KINDS := {
 	"DialoguePanel/DialogueText": "body",
 	"DayTimeLabel": "meta",
 	"EchoLabel": "meta",
-	"VisualLabel": "visual",
 	"ToastLabel": "hud",
 }
 
@@ -23,43 +22,95 @@ const PAUSE_MENU_PATH := "res://scenes/pause_menu.tscn"
 ## surviving twenty versions the way `bg` did. The *_en columns are listed before any scene ships
 ## them - they are consumed by _beats_of()/_text_of() and are allowed to be absent.
 const CONSUMED_KEYS := [
-	"act", "beats", "beats_en", "bg", "cam", "choices", "condition", "day", "effects", "hint",
-	"id", "next", "pose", "speaker", "speaker_en", "text", "text_en", "time", "time_en", "variants", "visual",
+	"act", "amb", "beats", "beats_en", "bg", "bgm", "cam", "choices", "condition", "day",
+	"depth", "effects", "hint", "id", "next", "offset", "pose", "sfx", "speaker", "speaker_en",
+	"stage", "text", "text_en", "time", "time_en", "variants",
 ]
 
-## A scene's `bg` names one full-frame image here (1280×720, docs/美术风格规范.md §三). The directory
-## is still empty, which is the normal pre-art state: no texture, so the flat `Background` color
-## shows and nothing renders as a white square.
+## A scene's `bg` names one full-frame image here (1280×720, docs/美术风格规范.md §三). A scene
+## whose name has no file still looks deliberate: the TextureRect hides and the flat `Background`
+## color shows, so a missing asset never renders as a white square.
 const BACKGROUND_DIR := "res://assets/backgrounds/"
 
 ## The only characters a `bg` name may be built from. is_valid_filename() is not enough here: it
 ## accepts "..", which would let a data file walk the res:// path upwards.
-const BG_NAME_CHARS := "abcdefghijklmnopqrstuvwxyz0123456789_"
+const ASSET_NAME_CHARS := "abcdefghijklmnopqrstuvwxyz0123456789_"
+
+
+## A usable asset name maps to a file under `dir`, anything else maps to "" so the view hides the
+## node. tools/ui_check.gd reads this too, so the gate maps exactly the way the view does.
+static func _asset_path(dir: String, name: String) -> String:
+	for i in name.length():
+		if not ASSET_NAME_CHARS.contains(name[i]):
+			return ""
+	if name == "":
+		return ""
+	return dir + name + ".png"
 
 
 ## A scene's `bg` names one full-frame image under BACKGROUND_DIR, or "" when the name is unusable.
-## Shared with tools/ui_check.gd so the gate maps the same way the view does.
 static func background_path(bg: String) -> String:
-	for i in bg.length():
-		if not BG_NAME_CHARS.contains(bg[i]):
-			return ""
-	if bg == "":
-		return ""
-	return BACKGROUND_DIR + bg + ".png"
+	return _asset_path(BACKGROUND_DIR, bg)
 
-## 小白 herself, in the left half of the illustration band. `pose` is the only way she is directed:
-## there is no default, because a scene that forgot the field would otherwise silently stand her
-## facing the player in a beat where she is walking away. Echo cameras (human_pov / monitor /
-## memory / bird) never show her - she is not in those shots and takes no decisions in them.
-## The names are the shipped files, so an unknown value maps to "" rather than to a path.
+## 小白 herself, standing on the illustration band. `pose` is the only way she is turned and
+## `stage` / `depth` the only way she is placed: none of the three has a default, because a scene
+## that forgot a field would otherwise silently stand her facing the player in a beat where she is
+## walking away, or keep her at last version's anchor while the background's ground is elsewhere.
+## Echo cameras (human_pov / monitor / memory / bird) never show her - she is not in those shots
+## and takes no decisions in them. The pose names are the shipped files, so an unknown value maps
+## to "" rather than to a path.
 const CAT_SPRITE_DIR := "res://assets/sprites/xiaobai/"
 const CAT_POSES := ["front", "three_quarter", "left", "right", "back"]
+
+## Three columns, measured to the column centre.
+const CAT_STAGES := {"left": 320.0, "center": 640.0, "right": 960.0}
+## Depth is a pair, not a line: shrinking is the only way her feet can rise to meet a background's
+## ground plane without the ×3 box climbing out of the illustration band into the HUD row (y ≤ 196).
+## Both boxes are whole multiples of the 64×64 art - ×3 is the size the author approved up close,
+## ×2 keeps the same pixel hygiene at a distance. The base feet lines stay above the bottom band
+## (y 460); a scene's optional `offset` lowers her onto its own ground line when that sits lower
+## (the 2026-11-29 「不要在天上飘着」 pass). tools/ui_check.gd is what bounds every shifted box -
+## top under the HUD, bottom above that column's dialogue text or choice panel.
+const CAT_DEPTHS := {
+	"near": {"size": 192.0, "feet": 440.0},
+	"far": {"size": 128.0, "feet": 372.0},
+}
 
 
 static func cat_sprite_path(pose: String) -> String:
 	if not pose in CAT_POSES:
 		return ""
 	return CAT_SPRITE_DIR + "xiaobai_" + pose + ".png"
+
+
+## Where 小白 stands in one call, so the view and tools/ui_check.gd cannot measure two different
+## tables. An unknown stage or depth returns an empty Rect2: the node collapses instead of
+## standing somewhere plausible, and the gate that requires both fields is what catches it.
+## `offset` is the scene's own landing correction in base pixels (dx shifts the column, dy moves
+## the feet down); it is the only per-scene escape hatch, and ui_check bounds where it may land.
+static func cat_rect(stage: String, depth: String, offset := Vector2i.ZERO) -> Rect2:
+	if not CAT_STAGES.has(stage) or not CAT_DEPTHS.has(depth):
+		return Rect2()
+	var spec: Dictionary = CAT_DEPTHS[depth]
+	var size: float = float(spec["size"])
+	var center_x: float = CAT_STAGES[stage] + float(offset.x)
+	var feet: float = float(spec["feet"]) + float(offset.y)
+	return Rect2(center_x - size * 0.5, feet - size, size, size)
+
+
+## The data side of `offset`: [dx, dy], whole base pixels. Anything else - missing, wrong
+## length, fractional or non-numeric - collapses to zero here, and tools/ui_check.gd is what
+## rejects that data before it can ship. JSON numbers arrive as floats, so whole floats count.
+static func cat_offset(raw: Variant) -> Vector2i:
+	if not raw is Array:
+		return Vector2i.ZERO
+	var arr: Array = raw
+	if arr.size() != 2:
+		return Vector2i.ZERO
+	for v in arr:
+		if not (v is int or (v is float and float(v) == floorf(float(v)))):
+			return Vector2i.ZERO
+	return Vector2i(int(arr[0]), int(arr[1]))
 
 ## A scene's `next` may name this instead of a scene id: it means "the run is over, show the
 ## ending". tools/gen_scenes.py and tools/ui_check.gd both read the sentinel from here.
@@ -71,12 +122,43 @@ const ENDING_SENTINEL := "ending_demo"
 ## an entry effect that moved a number could be farmed by pressing F9 on an echo scene.
 const ENTRY_EFFECT_KEYS := ["flags_add"]
 
-## Choice buttons keep the panel's usable width and grow one line plus padding tall with the
+## Choice buttons keep the full column width and grow one line plus padding tall with the
 ## 字号 setting; tools/ui_check.gd measures capacity against these two numbers. The column is
-## the right half of the bottom band, so its width is 616 minus the list's 8px side margins
-## and the 8px slack the buttons have never used.
+## the bottom-right corner of the canvas: 592px wide, flush against the right edge (1280) and
+## the bottom (720), so the only thing the player sees behind a choice is its own button.
 const CHOICE_WIDTH := 592.0
 const CHOICE_PAD := 20.0
+
+## Every option is drawn as one framed box and nothing else: a 2px white border on the button's
+## own rect, the panel's dark fill inside it, square corners. The default theme only showed a
+## border on the focused button, so the other option read as a bare black slab - the author's
+## 2026-11-29 note is「白框外面不要多出来黑色的多余的东西」, and the frame has to be the outermost
+## pixel of a choice for that to be true. Focus is shown by lifting the fill one step (same white
+## frame, same rect), never by a coloured ring or an expanded slab. ui_check / playtest measure
+## these numbers, so changing them means changing the gates too.
+const CHOICE_BORDER_PX := 2
+## Opaque, because §6 of AGENTS.md is about text: a fill behind glyphs is a background and has to
+## be a == 1.0 (only EchoOverlay is allowed to be translucent, and it covers a picture, not text).
+const CHOICE_FILL := Color(0.07, 0.05, 0.1, 1)
+const CHOICE_FILL_HOVER := Color(0.13, 0.1, 0.18, 1)
+const CHOICE_FILL_PRESSED := Color(0.2, 0.15, 0.26, 1)
+const CHOICE_BORDER := Color(0.95, 0.92, 0.88, 1)
+
+
+## One StyleBoxFlat for every button state, so the frame is always the outermost pixel of the
+## button. Content margins are vertical-only on purpose: the button's height budget is
+## `font_px + CHOICE_PAD` and choice_panel_height() counts on the box not growing past it.
+static func choice_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = border
+	box.set_border_width_all(CHOICE_BORDER_PX)
+	box.set_corner_radius_all(0)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	return box
 
 ## Tint per 回照 camera. The style is data, not prose, so it stays untranslated.
 const ECHO_OVERLAY_COLORS := {
@@ -102,11 +184,10 @@ var _tween: Tween
 @onready var cat_sprite: TextureRect = $CatSprite
 @onready var dialogue_label: RichTextLabel = $DialoguePanel/DialogueText
 @onready var speaker_label: Label = $DialoguePanel/SpeakerName
-@onready var choice_panel: ColorRect = $ChoicePanel
+@onready var choice_panel: Control = $ChoicePanel
 @onready var choice_container: VBoxContainer = $ChoicePanel/ChoiceList
 @onready var echo_overlay: ColorRect = $EchoOverlay
 @onready var echo_label: Label = $EchoLabel
-@onready var visual_label: Label = $VisualLabel
 @onready var day_time_label: Label = $DayTimeLabel
 
 
@@ -119,8 +200,10 @@ func _ready() -> void:
 	if scene_data.is_empty():
 		return
 
+	var previous_day := int(GameManager.state.meta.get("day", 0))
 	_apply_entry_effects()
 	_update_meta()
+	_play_scene_audio(previous_day)
 	_setup_echo_visual()
 	_maybe_autosave()
 	_show_next_beat()
@@ -234,11 +317,23 @@ func _update_meta() -> void:
 	else:
 		day_time_label.text = SettingsManager.t("scene.day_time") % [day, time]
 
-	var visual := String(scene_data.get("visual", ""))
-	visual_label.text = visual
-	_refresh_visual_visibility()
 	set_background()
 	set_cat_sprite()
+
+
+## BGM ids are the keys of AudioManager.BGM_TRACKS; the gate checks every scene JSON against that
+## table. A new day earns a soft bell so the 7-day structure is audible, not only readable in the
+## corner label. Re-reads (language change) never call this, so the bell does not replay.
+func _play_scene_audio(previous_day: int) -> void:
+	var bgm_id := String(scene_data.get("bgm", ""))
+	if bgm_id != "":
+		AudioManager.play_bgm(bgm_id)
+	AudioManager.play_ambience(String(scene_data.get("amb", "")))
+	var sfx_id := String(scene_data.get("sfx", ""))
+	if sfx_id != "":
+		AudioManager.play_sfx(sfx_id)
+	if previous_day > 0 and int(scene_data.get("day", previous_day)) > previous_day:
+		AudioManager.play_sfx("ui_day")
 
 
 ## No file is the expected state until the background pass lands, so this hides the TextureRect
@@ -253,23 +348,25 @@ func set_background() -> void:
 
 
 ## Same shape as set_background(): a missing file hides the node instead of rendering an empty
-## TextureRect, so the pre-art and mid-art states of a scene both look deliberate.
+## TextureRect, so the pre-art and mid-art states of a scene both look deliberate. The box moves
+## with the data - one fixed anchor put her on empty wall whenever the background's ground was
+## drawn elsewhere, which is what the author's 「位置有时候也不对」 was pointing at.
 func set_cat_sprite() -> void:
-	var pose := "" if String(scene_data.get("cam", "cat")) != "cat" else String(scene_data.get("pose", ""))
+	var is_cat := String(scene_data.get("cam", "cat")) == "cat"
+	var pose := String(scene_data.get("pose", "")) if is_cat else ""
 	var path := cat_sprite_path(pose)
 	var texture: Texture2D = null
 	if path != "" and ResourceLoader.exists(path):
 		texture = load(path)
 	cat_sprite.texture = texture
 	cat_sprite.visible = texture != null
-
-
-## The placeholder sits in the band y 200..456 and the choice column now starts below it at 460,
-## so a decision no longer covers the illustration: until v2.0 the panel was sized for four
-## options and floated over this label, which is why it had to step aside. It shows whenever the
-## scene has a visual, and the panel is opaque, so nothing ghosts through either way.
-func _refresh_visual_visibility() -> void:
-	visual_label.visible = String(scene_data.get("visual", "")) != ""
+	# Control has no settable `rect` in 4.4 - assigning one prints one SCRIPT ERROR line and leaves
+	# the node at the .tscn offsets, which is exactly the "she is still on the wall" failure this
+	# function exists to fix. position + size are the two properties that actually move it.
+	var box := cat_rect(String(scene_data.get("stage", "")), String(scene_data.get("depth", "")),
+		cat_offset(scene_data.get("offset")))
+	cat_sprite.position = box.position
+	cat_sprite.size = box.size
 
 
 func _check_variant_condition(condition: String) -> bool:
@@ -371,6 +468,27 @@ static func choice_panel_height(count: int, button_px: int, separation: float) -
 	return count * (float(button_px) + CHOICE_PAD) + float(count - 1) * separation
 
 
+## Template geometry that bounds a landed cat, read from scenes/act1/template_scene.tscn: the
+## dialogue text starts at y 548 (x 44..604) and the choice column hugs x 688..1280.
+const CAT_TEXT_X := Vector2(44.0, 604.0)
+const CAT_TEXT_TOP := 548.0
+const CAT_PANEL_X := Vector2(688.0, 1280.0)
+
+
+## Lowest y a cat box may end at where it stands - the one limit tools/ui_check.gd (static) and
+## tools/playtest.gd (live rect) both enforce. Wherever the box reaches the text column its feet
+## stop at the text's top; wherever it reaches the choice column they stop at the column's top,
+## which rises with the choice count (720 - height(n), button capped at 36 by FONT_TABLE, so
+## 2/3/4 choices top out at 600/528/472). Neither branch applies -> the canvas bottom (720).
+static func cat_bottom_limit(rect: Rect2, choice_count: int) -> float:
+	var limit := 720.0
+	if rect.end.x > CAT_TEXT_X.x and rect.position.x < CAT_TEXT_X.y:
+		limit = minf(limit, CAT_TEXT_TOP)
+	if choice_count > 0 and rect.end.x > CAT_PANEL_X.x and rect.position.x < CAT_PANEL_X.y:
+		limit = minf(limit, 720.0 - choice_panel_height(choice_count, 36, 8.0))
+	return limit
+
+
 func _show_choices(choices: Array) -> void:
 	for child in choice_container.get_children():
 		child.queue_free()
@@ -385,9 +503,18 @@ func _show_choices(choices: Array) -> void:
 		button.text = _text_of(choice, "text")
 		button.custom_minimum_size = button_size
 		button.add_theme_font_size_override("font_size", px)
+		# The frame is part of the button, not a panel behind it: nothing is drawn outside this
+		# rect, so every option (focused or not) shows exactly one white box.
+		button.add_theme_stylebox_override("normal", choice_style(CHOICE_FILL, CHOICE_BORDER))
+		button.add_theme_stylebox_override("hover", choice_style(CHOICE_FILL_HOVER, CHOICE_BORDER))
+		button.add_theme_stylebox_override("pressed", choice_style(CHOICE_FILL_PRESSED, CHOICE_BORDER))
+		button.add_theme_stylebox_override("focus", choice_style(CHOICE_FILL_HOVER, CHOICE_BORDER))
 		var hint := _text_of(choice, "hint")
 		if hint != "":
 			button.tooltip_text = hint
+		# Picking an option is a decision, not a menu click; AudioManager's global button hook
+		# reads this meta instead of playing ui_click.
+		button.set_meta("ui_sfx", "ui_confirm")
 		button.pressed.connect(_on_choice_pressed.bind(i))
 		choice_container.add_child(button)
 		buttons.append(button)
@@ -397,8 +524,8 @@ func _show_choices(choices: Array) -> void:
 	# arrow keys to follow the list. chain() must run before the panel is visible: grab_focus()
 	# on a hidden Control does nothing and the list then opens with nothing highlighted.
 	FocusNav.chain(buttons)
-	# The box is sized to what actually got built, bottom-anchored on the dialogue band, so two
-	# options read as two buttons and not as two buttons inside a slab sized for four.
+	# The box is sized to what actually got built and anchored on the canvas corner, so two
+	# options read as two buttons standing on the bottom edge - nothing is drawn behind them.
 	var separation := float(choice_container.get_theme_constant("separation"))
 	choice_panel.offset_top = choice_panel.offset_bottom - choice_panel_height(
 		choices.size(), px, separation)
@@ -407,7 +534,6 @@ func _show_choices(choices: Array) -> void:
 		(buttons[0] as Control).grab_focus()
 	is_showing_choices = true
 	is_waiting_input = false
-	_refresh_visual_visibility()
 	# Keeps "读档" from landing in the middle of a decision the player has not made yet.
 	StateManager.snapshot_before_choice()
 
@@ -415,7 +541,6 @@ func _show_choices(choices: Array) -> void:
 func _on_choice_pressed(index: int) -> void:
 	choice_panel.visible = false
 	is_showing_choices = false
-	_refresh_visual_visibility()
 
 	if index >= current_choices.size():
 		return
@@ -424,6 +549,8 @@ func _on_choice_pressed(index: int) -> void:
 	var effects: Dictionary = choice.get("effects", {})
 	GameManager.apply_choice_effects(effects)
 	GameManager.record_history(scene_id, _text_of(choice, "text"), effects)
+	if not (effects.get("flags_add", []) as Array).is_empty():
+		AudioManager.play_sfx("ui_coin")
 
 	choice_made.emit(index)
 	scene_finished.emit(_resolve_next(String(choice.get("next", ""))))
@@ -489,6 +616,7 @@ func _quick_save() -> void:
 func _quick_load() -> void:
 	if not StateManager.load_auto_save():
 		GameManager.toast(SettingsManager.t("save.quick_none"))
+		AudioManager.play_sfx("ui_error")
 		return
 	GameManager.goto_scene(String(GameManager.state.meta.scene))
 	get_viewport().set_input_as_handled()

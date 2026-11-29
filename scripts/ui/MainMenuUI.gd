@@ -23,6 +23,8 @@ func _ready() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	SettingsManager.settings_changed.connect(_on_setting_changed)
 	GameManager.overlays_changed.connect(_on_overlays_changed)
+	AudioManager.play_bgm("menu")
+	AudioManager.play_ambience("")
 
 	_relabel()
 	_apply_fonts()

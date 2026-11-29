@@ -4,10 +4,22 @@ extends SceneTree
 # 1) 自动探测像素块间距  2) 块内众数降采样并顺带量化配色  3) 抠掉背景色
 # 4) 整数倍放大 + 统一锚点，落到方形画布（基准 128×128，旧版 64×64）  5) 输出单帧 / 图集 / 放大预览
 #
+# 三种 kind 共用同一套降采样，色板与收尾各走各的：
+#   sprite  角色朝向帧：吸固定 9 色角色板，脚底对齐基线，输出图集（原行为，默认）
+#   icon    道具 / 地点 / 人物图标：吸固定 18 色（9 角色 + 9 环境），水平垂直都居中，不输出图集
+#   bg      满幅背景：**不共用固定板**——每张从自己的源图派生 16 色（中位切分），只量化不改色：
+#           不抬暗部、不改色相，颜色就是作者出的那张图（作者 2026-11-29 定的规则）。
+#           按 BG_BLOCK 降采样再整数放大回目标尺寸；对白可读性交给模板文字的描边，
+#           图上不再烧任何文字带（作者 2026-11-29：「文字对话框的背景要纯透明」）。
+#
 # 用法:
 #   Godot --headless --path . --script res://tools/sprite_process.gd -- \
-#         <输出目录> <逻辑画布边长> <源图1> <源图2> ...
+#         <输出目录> <画布：边长 或 WxH> <sprite|icon|bg> [block=NN] <源图1> <源图2> ...
 #   源文件名决定输出名：xb_front_XXXX.png -> xiaobai_front.png
+#   色板：sprite=9 色角色板，icon=18 色，bg=每图派生（BG_COLORS=16），不给命令行留口子：
+#   「小白和多朝向零色差」「角色板不跟着背景膨胀」都靠这一点保证。
+#   要加新色：角色/图标先改 docs/美术风格规范.md §二 那两张表，再改下面的常量；
+#   背景没有固定表，颜色由源图决定——要多一种颜色就重出源图，不是改管线。
 
 const BUCKET_STEP := 24
 const BG_TOLERANCE := 40
@@ -31,23 +43,98 @@ const PALETTE := [
 	"8890A8",  # 胡须 / 中灰
 ]
 
+# 环境扩色 9 色。前 5 色作者 2026-11-24 看图批准，后 4 色 2026-11-25 为「去阴暗」补进来。
+# 现在**只给 icon 用**：背景 v2.8 起每张从源图派生 16 色，不再吸附固定表（作者 2026-11-29：
+# 「让管线只做量化、不做改色」）。9 色角色板撑不起墙面、木头、植物与暖光，图标这条仍需要这 9 色。
+const PALETTE_ENV := [
+	"3A3550",  # 夜色墙面（比描边亮、比中灰暗）
+	"EDDCC8",  # 米色墙面 / 纸（原辅助色，进本体）
+	"A8763F",  # 纸箱 / 木头
+	"5E7A5A",  # 植物 / 苔
+	"F2D9A0",  # 窗光 / 灯光
+	"2E2C46",  # 深夜蓝紫：大面积暗部，替描边接住夜
+	"35566B",  # 暗青：雨夜金属、玻璃与冷光阴影
+	"6B4630",  # 深棕：湿木头、夜里的纸箱
+	"7A4A63",  # 暗紫红：黄昏砖墙、霓虹余晖
+]
+
+# 描边专用色。背景没有描边步骤（几何靠块距，不靠线），v2.6 之前它被从 bg 的吸附表里摘掉是为了
+# 不让暗部塌到描边色上；v2.8 起背景不再有固定表，这个常量就不再参与管线——`bg_tone_check.gd`
+# 仍把它当 0 容忍的回归线（成品里出现这个精确色 = 有东西又吸到墨色上了），值在那边另有一份。
+
+# 背景的逻辑块距。出处见 docs/美术风格规范.md §三，这里只记测量。
+# 源图 1792×1024 自带 ~4px 网格（palette_probe 量到 quantized_run_length p50=4 → 约 448×256 逻辑像素），
+# 所以块距必须由「一格盖几个源逻辑像素」决定，而不是由「看起来够粗」决定：
+#   20 → 64×36 格，一格盖 7 个源逻辑像素，作者 2026-11-25 看图判「背景显示有问题」（纸箱消失、砖墙糊成紫泥）；
+#   8  → 160×90 格，一格盖 2.8 个，门框/纸箱/台阶/垃圾桶这些 3–4 格宽的东西一次被平均没，
+#        作者判「什么也看不出来」。把描边重新印回 160×90 也救不回来——丢的是几何，不是轮廓。
+#   4  → 320×180 格，一格盖 1.4 个，23 张全部读得出形体（同一张源图、同一份色板，只换块距做的隔离试验）。
+# 4 仍满足两条约束：两轴整除（1280/4=320、720/4=180；32 不整除 720，最后一行会被裁一半），
+# 且不比角色更细（小白 64×64 素材 ×3 显示，一个角色像素 = 3 基准像素）。
+const BG_BLOCK := 4
+
+# 每张背景从自己的源图派生多少色（加权中位切分，见 _median_cut）。16 与原共用板的 17 色同量级，
+# 但颜色由源图决定而不是由板决定：v2.6 之前共用 17 色板 + 最近色吸附，源图里的紫墙、绿桶、暖橙
+# 全部被拽到板上（三张样张色相偏移 >30° 占 69% / 48% / 28%，绿垃圾桶吸成灰青、紫墙吸成灰蓝），
+# 作者 2026-11-29 判「色彩显示什么的都有问题」。作者定的规则：**管线只做量化、不做改色**。
+# 文字带压暗会把带内的格子乘一个 k<1，因此单张成品的色数上界是 16 + 16 个压暗档（≤32）。
+const BG_COLORS := 16
+
+const NOISE_TOKENS := {
+	"sprite": ["xb", "xiaobai", "cat"],
+	"icon": ["sample", "icon", "raw"],
+	"bg": ["sample", "bg", "raw"],
+}
+const PREFIXES := {"sprite": "xiaobai", "icon": "icon", "bg": ""}
+
 var out_dir := "res://assets/sprites/xiaobai"
 var canvas := 128
+var canvas_h := 128
 var baseline_row := 122
+var kind := "sprite"
 var sources: PackedStringArray = []
+var palette_cols: Array[Color] = []
+var _opt := {}
+
+# 色板跟着 kind 走，不给命令行留口子（docs/美术风格规范.md §二）：角色吸到环境色就不再是
+# 「多朝向零色差的 9 色角色板」。
+# bg 没有固定表（每张从源图派生，BG_COLORS），所以返回空表；调用方据此跳过 palette_cols。
+# 返回类型写 Array 而不是 Array[String]：`+` 拼出来的是无类型 Array，标成 Array[String]
+# 会在 return 处报类型错并返回空表——吸附色板拿到空表逐像素越界，图照样保存，只是没上色板。
+func _palette_for(k: String) -> Array:
+	if k == "sprite":
+		return PALETTE
+	if k == "icon":
+		return PALETTE + PALETTE_ENV
+	return []
 
 func _initialize():
-	var args := OS.get_cmdline_user_args()
-	if args.size() < 3:
-		print("usage: --script res://tools/sprite_process.gd -- <out_dir> <canvas> <src...>")
+	var args := _split_options(OS.get_cmdline_user_args())
+	if args.size() < 4:
+		print("usage: --script res://tools/sprite_process.gd -- <out_dir> <canvas|WxH> <sprite|icon|bg> [block=NN] <src...>")
 		quit(1)
 		return
 	out_dir = args[0]
-	canvas = int(args[1])
-	baseline_row = int(round(canvas * BASELINE_RATIO))
-	for i in range(2, args.size()):
+	_parse_canvas(args[1])
+	kind = args[2]
+	if not NOISE_TOKENS.has(kind):
+		print("FAIL kind=%s（只支持 sprite / icon / bg）" % kind)
+		quit(1)
+		return
+	for i in range(3, args.size()):
 		sources.append(args[i])
+	for hex in _palette_for(kind):
+		palette_cols.append(_from_hex(hex))
+	if kind != "bg" and palette_cols.is_empty():
+		print("FAIL 色板为空（kind=%s）" % kind)
+		quit(1)
+		return
+	baseline_row = int(round(canvas * BASELINE_RATIO))
 	DirAccess.make_dir_recursive_absolute(out_dir)
+
+	if kind == "bg":
+		_run_backgrounds()
+		return
 
 	var frames := {}
 	var chosen_pitch := 0
@@ -72,23 +159,156 @@ func _initialize():
 		var err: int = frames[name].save_png(path)
 		print("save %s -> %s" % [path, "ok" if err == OK else str(err)])
 
-	_write_sheet(names, frames)
+	if kind == "sprite":
+		_write_sheet(names, frames)
 	_write_preview(names, frames)
-	print("pitch_used=%d canvas=%d" % [chosen_pitch, canvas])
+	print("pitch_used=%d canvas=%dx%d kind=%s palette_colors=%d" % [
+		chosen_pitch, canvas, canvas_h, kind, palette_cols.size()])
 	quit(0)
 
+# 把 `key=value` 形式的可选项从位置参数里摘出来，剩下的才是源图。
+func _split_options(args: PackedStringArray) -> PackedStringArray:
+	var positional := PackedStringArray()
+	for a in args:
+		var eq := a.find("=")
+		if eq > 0 and not a.contains("/") and not a.contains("\\"):
+			_opt[a.substr(0, eq)] = a.substr(eq + 1)
+		else:
+			positional.append(a)
+	return positional
+
+func _parse_canvas(spec: String) -> void:
+	var lower := spec.to_lower()
+	var x := lower.find("x")
+	if x > 0:
+		canvas = int(lower.substr(0, x))
+		canvas_h = int(lower.substr(x + 1))
+	else:
+		canvas = int(lower)
+		canvas_h = canvas
+
+func _run_backgrounds() -> void:
+	var block := int(_opt.get("block", str(BG_BLOCK)))
+	if canvas % block != 0 or canvas_h % block != 0:
+		print("FAIL block=%d 不整除 %dx%d" % [block, canvas, canvas_h])
+		quit(1)
+		return
+	var gw := canvas / block
+	var gh := canvas_h / block
+	for src in sources:
+		var res := _build_background(src, gw, gh, block)
+		if res.is_empty():
+			print("FAIL " + src)
+			quit(1)
+			return
+		var path: String = out_dir + "/" + _out_name(src) + ".png"
+		var err: int = res["image"].save_png(path)
+		print("%s: logical=%dx%d block=%d palette=%d colors=%d speckles=%d -> %s" % [
+			_out_name(src), gw, gh, block, res["palette"], res["colors"], res["speckles"],
+			"ok" if err == OK else str(err),
+		])
+	print("canvas=%dx%d kind=bg colors_per_image=%d" % [canvas, canvas_h, BG_COLORS])
+	quit(0)
+
+func _build_background(src: String, gw: int, gh: int, block: int) -> Dictionary:
+	var img := Image.load_from_file(src)
+	if img == null:
+		return {}
+	img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	# 源图尺寸不保证整除目标格数，按浮点边界取格。
+	var logical := _downsample_cells_mode(img, w, h, gw, gh, _bucket_stats(img, w, h))
+	# 只量化不改色：色板从这张图自己派生，不共用固定表、不抬暗部。
+	var palette := _median_cut(logical, BG_COLORS)
+	_snap_to(logical, palette)
+	var speckles := _despeckle(logical)
+	var out := _upscale(logical, Rect2(Vector2.ZERO, Vector2(gw, gh)), block)
+	if out.get_width() != canvas or out.get_height() != canvas_h:
+		return {}
+	return {"image": out, "colors": _color_count(out), "speckles": speckles, "palette": palette.size()}
+
+# 背景格内取**众数**，和角色那条走法同源（`_downsample`），不再取均值。
+# 旧注释的理由是「背景源图带柔和明暗，众数会在相邻色桶之间来回跳」——那说的是柔光手绘风的样张；
+# 批量用的 23 张源图本身就是平涂像素画，均值反而把墙与地的交界平均成第三种颜色，吸附色板之后
+# 得到一片谁也不是的 mush（作者 2026-11-25「背景显示有问题」实测）。桶按 BUCKET_STEP 归并，
+# 源图压缩噪声翻不出一个桶，众数因此稳定。
+func _downsample_cells_mode(img: Image, w: int, h: int, gw: int, gh: int, stats: Dictionary) -> Image:
+	var out := Image.create(gw, gh, false, Image.FORMAT_RGBA8)
+	var data := img.get_data()
+	var avg: Dictionary = stats["avg"]
+	for by in gh:
+		var y0 := int(floor(float(by) * h / gh))
+		var y1 := maxi(y0 + 1, int(floor(float(by + 1) * h / gh)))
+		for bx in gw:
+			var x0 := int(floor(float(bx) * w / gw))
+			var x1 := maxi(x0 + 1, int(floor(float(bx + 1) * w / gw)))
+			var counts := {}
+			var mode_key := ""
+			var mode_n := 0
+			for yy in range(y0, y1):
+				var row := yy * w
+				for xx in range(x0, x1):
+					var i := (row + xx) * 4
+					var key := _bkey(data[i], data[i + 1], data[i + 2])
+					var n := int(counts.get(key, 0)) + 1
+					counts[key] = n
+					if n > mode_n:
+						mode_n = n
+						mode_key = key
+			var c: Array = avg[mode_key]
+			out.set_pixel(bx, by, Color8(c[0], c[1], c[2], 255))
+	return out
+
+# 单格噪点：源图的压缩噪声偶尔会让一格吸附成与八邻全不同的色，玩家看到的就是地面上撒的绿点。
+# 只重画「八个邻居里没有一格同色」的孤立格，取邻域里的多数色；1 格宽的灯柱、窗框线各有两格
+# 同色邻居，不会被吃掉。先收集再写回，避免同一趟里刚改的格子影响后面的判断。
+func _despeckle(logical: Image) -> int:
+	var gw := logical.get_width()
+	var gh := logical.get_height()
+	var fixes := []
+	for y in gh:
+		for x in gw:
+			var c := logical.get_pixel(x, y)
+			var counts := {}
+			var lone := true
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if dx == 0 and dy == 0:
+						continue
+					var n := logical.get_pixel(clampi(x + dx, 0, gw - 1), clampi(y + dy, 0, gh - 1))
+					if n == c:
+						lone = false
+					counts[n] = int(counts.get(n, 0)) + 1
+			if not lone:
+				continue
+			var best := c
+			var best_n := 0
+			for key in counts:
+				if int(counts[key]) > best_n:
+					best_n = int(counts[key])
+					best = key
+			fixes.append([x, y, best])
+	for f in fixes:
+		logical.set_pixel(f[0], f[1], f[2])
+	return fixes.size()
+
 func _out_name(src: String) -> String:
+	var noise: Array = NOISE_TOKENS[kind]
 	var parts := src.get_file().get_basename().split("_")
 	var keep := []
 	for p in parts:
 		if p.is_empty() or _has_digit(p):
 			continue
-		if p.to_lower() in ["xb", "xiaobai", "cat"]:
+		if p.to_lower() in noise:
 			continue
 		keep.append(p.to_lower())
 	if keep.is_empty():
 		keep.append("front")
-	return "xiaobai_" + "_".join(keep)
+	var prefix: String = PREFIXES[kind]
+	if prefix.is_empty():
+		return "_".join(keep)
+	return prefix + "_" + "_".join(keep)
 
 func _has_digit(s: String) -> bool:
 	for i in s.length():
@@ -107,17 +327,22 @@ func _build_sprite(src: String) -> Dictionary:
 	var stats := _bucket_stats(img, w, h)
 	var pitch := _detect_pitch(img, w, h, stats)
 	var logical := _downsample(img, w, h, pitch, stats)
-	var lw := logical.get_width()
-	var lh := logical.get_height()
-
 	var bg_hex := logical.get_pixel(0, 0).to_html(false).to_upper()
 	var bg := _from_hex(bg_hex)
 	var bbox := _key_and_bounds(logical, bg)
 	if bbox.size.x <= 0.0 or bbox.size.y <= 0.0:
 		return {}
+	# 块距是探测出来的、画布是作者定的，两者会打架：AI 在 1024 里画 16 一块得到 64 逻辑格，
+	# 塞不进 32 的图标画布。这时把 pitch 整倍加粗重新降采样，而不是把素材裁掉。
+	while maxi(int(bbox.size.x), int(bbox.size.y)) > canvas - 4 and pitch * 2 <= mini(w, h):
+		pitch *= 2
+		logical = _downsample(img, w, h, pitch, stats)
+		bbox = _key_and_bounds(logical, bg)
 	_snap_palette(logical)
 	bbox = _bounds(logical)
 
+	var lw := logical.get_width()
+	var lh := logical.get_height()
 	var bbox_w := int(bbox.size.x)
 	var bbox_h := int(bbox.size.y)
 	var scale := clampi(int(floor(float(canvas - 4) / float(maxi(bbox_w, bbox_h)))), 1, maxi(1, canvas / MODULE_DIVISOR))
@@ -266,9 +491,9 @@ func _bounds(img: Image) -> Rect2:
 	return Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x + 1, max_y - min_y + 1))
 
 func _snap_palette(logical: Image) -> void:
-	var cols := []
-	for hex in PALETTE:
-		cols.append(_from_hex(hex))
+	_snap_to(logical, palette_cols)
+
+func _snap_to(logical: Image, cols: Array) -> void:
 	for y in logical.get_height():
 		for x in logical.get_width():
 			var c := logical.get_pixel(x, y)
@@ -282,6 +507,82 @@ func _snap_palette(logical: Image) -> void:
 					best_d = d
 					best = p
 			logical.set_pixel(x, y, Color(best.r, best.g, best.b, 1.0))
+
+# 加权中位切分（只有 bg 用）：把降采样后的逻辑图切成 n 个按像素数加权的色堆，
+# 每堆取加权均值当色板色。切法：每次挑「最长通道跨度 × 像素权重」最大的堆，
+# 沿最长通道排序、在累计权重过半处切开。产出是这张图自己的主色，不做任何色相/亮度修正。
+func _median_cut(img: Image, n: int) -> Array:
+	var counts := {}
+	for y in img.get_height():
+		for x in img.get_width():
+			var key := img.get_pixel(x, y).to_rgba32()
+			counts[key] = int(counts.get(key, 0)) + 1
+	var items := []
+	for key in counts:
+		var c := Color(key)
+		items.append([c.r, c.g, c.b, float(counts[key])])
+	var boxes := [items]
+	while boxes.size() < n:
+		var bi := -1
+		var best := 0.0
+		for i in boxes.size():
+			var b: Array = boxes[i]
+			if b.size() < 2:
+				continue
+			var weight := 0.0
+			for it in b:
+				weight += float(it[3])
+			var score: float = float(_box_range(b)[0]) * weight
+			if score > best:
+				best = score
+				bi = i
+		if bi < 0:
+			break
+		var box: Array = boxes[bi]
+		var ch := int(_box_range(box)[1])
+		box.sort_custom(func(a, b): return a[ch] < b[ch])
+		var total := 0.0
+		for it in box:
+			total += float(it[3])
+		var acc := 0.0
+		var cut := 1
+		for i in range(box.size() - 1):
+			acc += float(box[i][3])
+			if acc >= total * 0.5:
+				cut = i + 1
+				break
+		boxes[bi] = box.slice(0, cut)
+		boxes.append(box.slice(cut))
+	var pal := []
+	for b in boxes:
+		var r := 0.0
+		var g := 0.0
+		var bl := 0.0
+		var wsum := 0.0
+		for it in b:
+			r += float(it[0]) * float(it[3])
+			g += float(it[1]) * float(it[3])
+			bl += float(it[2]) * float(it[3])
+			wsum += float(it[3])
+		pal.append(Color(r / wsum, g / wsum, bl / wsum, 1.0))
+	return pal
+
+# 色堆的最长通道跨度与它的下标（中位切分每次沿这里切）。
+func _box_range(box: Array) -> Array:
+	var lo := [1.0, 1.0, 1.0]
+	var hi := [0.0, 0.0, 0.0]
+	for it in box:
+		for ch in 3:
+			lo[ch] = minf(lo[ch], float(it[ch]))
+			hi[ch] = maxf(hi[ch], float(it[ch]))
+	var ch_best := 0
+	var range_best := 0.0
+	for ch in 3:
+		var r: float = hi[ch] - lo[ch]
+		if r > range_best:
+			range_best = r
+			ch_best = ch
+	return [range_best, ch_best]
 
 func _close(c: Color, bg: Color) -> bool:
 	return absi(int(c.r * 255) - int(bg.r * 255)) <= BG_TOLERANCE \
@@ -303,12 +604,13 @@ func _upscale(logical: Image, bbox: Rect2, scale: int) -> Image:
 	return out
 
 func _anchor(art: Image, size: Vector2) -> Image:
-	var out := Image.create(canvas, canvas, false, Image.FORMAT_RGBA8)
+	var out := Image.create(canvas, canvas_h, false, Image.FORMAT_RGBA8)
 	out.fill(Color(0, 0, 0, 0))
 	var sx := int(size.x)
 	var sy := int(size.y)
 	var ox := int((canvas - sx) / 2.0)
-	var oy := baseline_row - sy + 1
+	# 图标没有「站在地上」这回事，垂直也居中；角色才需要共用一条脚底基线。
+	var oy := int((canvas_h - sy) / 2.0) if kind == "icon" else baseline_row - sy + 1
 	out.blit_rect(art, Rect2i(Vector2i.ZERO, Vector2i(sx, sy)), Vector2i(ox, oy))
 	return out
 

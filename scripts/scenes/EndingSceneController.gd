@@ -6,7 +6,7 @@ extends Control
 ## field that only exists in the data (the way `cg` did, nine paths to files never drawn) fails
 ## the build instead of reading as planned work.
 const CONSUMED_KEYS := [
-	"cat_text", "cat_text_en", "conditions", "echo_text", "echo_text_en",
+	"bgm", "cat_text", "cat_text_en", "conditions", "echo_text", "echo_text_en",
 	"epilogue", "id", "priority", "title", "title_en",
 ]
 
@@ -25,6 +25,7 @@ func _ready() -> void:
 	restart_btn.pressed.connect(_on_restart_pressed)
 	SettingsManager.settings_changed.connect(_on_setting_changed)
 	_load_ending()
+	_play_ending_audio()
 	_relabel()
 	_setup_gallery()
 	restart_btn.grab_focus()
@@ -32,6 +33,15 @@ func _ready() -> void:
 
 func _on_restart_pressed() -> void:
 	GameManager.restart_run()
+
+
+## Nine endings, nine different pieces: the card should land on a mood the epilogue was already
+## building, not on whatever was playing when the last scene ended.
+func _play_ending_audio() -> void:
+	var bgm_id := String(ending_info.get("bgm", ""))
+	if bgm_id != "":
+		AudioManager.play_bgm(bgm_id)
+	AudioManager.play_ambience("")
 
 
 func _on_setting_changed(key: String) -> void:

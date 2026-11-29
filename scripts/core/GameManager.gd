@@ -16,9 +16,14 @@ signal state_loaded
 ## survival clock should add its counter back with a real reader in the same change.
 const CHOICE_EFFECT_KEYS := ["vars", "npc", "flags_add", "flags_remove"]
 
+## Shown on the main menu and written into saves as the release this build came from. The
+## save-format number lives in state.meta.version and the settings file has its own
+## SCHEMA_VERSION; bumping one says nothing about the others.
+const GAME_VERSION := "2.9"
+
 var state: Dictionary = {
 	"meta": {
-		"version": "2.1",
+		"version": GAME_VERSION,
 		"act": 1,
 		"scene": "s1_01",
 		"cam": "cat",
@@ -50,11 +55,6 @@ const MAX_PIXEL_SCALE := 6
 ## changes, and resizing mid-drag fights the mouse.
 ## Must stay below tools/window_probe.gd's SETTLE_FRAMES (8), or the probe reads "not done yet".
 const WINDOW_SNAP_FRAMES := 4
-
-## Shown on the main menu and written into saves as the release this build came from. The
-## save-format number lives in state.meta.version and the settings file has its own
-## SCHEMA_VERSION; bumping one says nothing about the others.
-const GAME_VERSION := "2.1"
 
 ## Overlays (pause menu, settings, save/load) are Control children of the live scene, never a
 ## CanvasLayer: a CanvasLayer draws in screen coordinates and ignores the content scale, so on

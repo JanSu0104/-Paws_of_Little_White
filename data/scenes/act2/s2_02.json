@@ -5,7 +5,8 @@
   "day": 2,
   "time": "雨中",
   "bg": "building_doorway",
-  "visual": "☂️",
+  "bgm": "rain",
+  "amb": "rain",
   "speaker": "",
   "beats": [
     "（玻璃上全是雨）",
