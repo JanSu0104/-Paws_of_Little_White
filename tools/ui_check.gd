@@ -120,6 +120,7 @@ func _ready() -> void:
 	await _test_epilogue_distinct()
 	await _test_field_consumers()
 	await _test_cat_poses()
+	await _test_scene_items()
 	await _test_main_menu()
 	await _test_template_scene()
 	await _test_panel_opacity()
@@ -242,6 +243,7 @@ func _test_export_presets() -> void:
 		"res://publish": "publish/.gdignore",
 		"res://docs": "docs/.gdignore",
 		"res://assets/sprites/xiaobai/preview": "assets/sprites/xiaobai/preview/.gdignore",
+		"res://assets/props/preview": "assets/props/preview/.gdignore",
 	}
 	for dir in gated:
 		var gate := String(gated[dir])
@@ -331,9 +333,13 @@ func _test_audio_assets() -> void:
 			expect(amb.has(amb_id), "%s 的 amb '%s' 不在 AMBIENCE_TRACKS 里" % [String(scene_key), amb_id])
 			used_amb[amb_id] = true
 		if entry.has("sfx"):
-			var scene_sfx := String(entry.get("sfx", ""))
-			expect(sfx.has(scene_sfx), "%s 的 sfx '%s' 不在 SFX_TRACKS 里" % [String(scene_key), scene_sfx])
-			used_sfx[scene_sfx] = true
+			var raw_sfx: Variant = entry.get("sfx")
+			var sfx_list: Array = raw_sfx if raw_sfx is Array else [raw_sfx]
+			expect(not sfx_list.is_empty(), "%s 的 sfx 是空列表——要么删掉这个键，要么写上音效 id" % String(scene_key))
+			for value in sfx_list:
+				var scene_sfx := String(value)
+				expect(sfx.has(scene_sfx), "%s 的 sfx '%s' 不在 SFX_TRACKS 里" % [String(scene_key), scene_sfx])
+				used_sfx[scene_sfx] = true
 
 	for ending_value in GameManager.endings_data:
 		var ending: Dictionary = ending_value
@@ -1347,6 +1353,81 @@ func _test_cat_poses() -> void:
 			"cat_sprite_path('%s') 没有拒绝" % String(bad))
 
 
+## The props the prose names (纸箱 / 火腿肠 / 猫粮 …). Same shape as _test_cat_poses(): an unknown
+## name, a missing icon or a broken `item_pos` each hide the node without a word, so the data gets
+## rejected here instead. `item_pos` is the bottom-centre of the *drawn* art, so the gate measures
+## through SceneController.item_rect() - the same function the view calls - against the used rect
+## of the shipped icon, not its 32×32 canvas.
+func _test_scene_items() -> void:
+	var declared := {}
+	for scene_id in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		if not entry.has("item"):
+			expect(not entry.has("item_pos"),
+				"%s: 有 item_pos 却没有 item——图标都没有，落点无处可落" % String(scene_id))
+			continue
+		var item := String(entry.get("item", ""))
+		declared[item] = true
+		expect(SceneControllerScript.ITEM_SIZES.has(item),
+			"%s: item '%s' 不在 ITEM_SIZES 里，set_item() 会静默隐藏节点" % [String(scene_id), item])
+		var path := SceneControllerScript.item_sprite_path(item)
+		expect(path != "" and ResourceLoader.exists(path),
+			"%s: item '%s' 映射到 %s，但那个文件不存在" % [String(scene_id), item, path])
+		expect(entry.has("item_pos"),
+			"%s: item '%s' 没有 item_pos——没有默认落点，漏了就等于道具消失" % [String(scene_id), item])
+		if not entry.has("item_pos"):
+			continue
+		var raw: Variant = entry.get("item_pos")
+		var shape_ok: bool = raw is Array and (raw as Array).size() == 2
+		if shape_ok:
+			for v in (raw as Array):
+				shape_ok = shape_ok and (v is int or (v is float and float(v) == floorf(float(v))))
+		expect(shape_ok, "%s: item_pos 必须是两个整数像素 [x, y]，现在是 %s——坏了会静默落回零锚点"
+			% [String(scene_id), str(raw)])
+		var used := Rect2i()
+		if path != "" and ResourceLoader.exists(path):
+			var img: Image = (load(path) as Texture2D).get_image()
+			if img != null:
+				used = img.get_used_rect()
+			expect(used.size.x > 0 and used.size.y > 0,
+				"%s: %s 的不透明区是空的，item_rect() 量不出脚底" % [String(scene_id), path])
+		var rect: Rect2 = SceneControllerScript.item_rect(item, SceneControllerScript.item_anchor(raw), used)
+		expect(rect.size.x > 0.0,
+			"%s: item_rect() 给了空矩形——图标、落点或 used rect 有一个是坏的" % String(scene_id))
+		if rect.size.x <= 0.0:
+			continue
+		expect(rect.position.y >= ILLUSTRATION_BAND.position.y - 0.5,
+			"%s: 道具框顶 y=%.0f 高过插画带 %.0f——摆件站进 HUD 里了"
+			% [String(scene_id), rect.position.y, ILLUSTRATION_BAND.position.y])
+		expect(rect.position.x >= -0.5 and rect.end.x <= float(BASE_SIZE.x) + 0.5
+			and rect.end.y <= float(BASE_SIZE.y) + 0.5,
+			"%s: 道具框 %s 出了 %dx%d 画布" % [String(scene_id), str(rect), BASE_SIZE.x, BASE_SIZE.y])
+
+	# The table itself: every size is a whole multiple of the 32px art, and every modelled item is
+	# named by at least one scene - an entry nobody places is the same dead weight as a track
+	# nobody plays.
+	for item in SceneControllerScript.ITEM_SIZES:
+		var size: float = float(SceneControllerScript.ITEM_SIZES[item])
+		expect(size >= SceneControllerScript.ITEM_ICON_PX
+			and is_equal_approx(fmod(size, SceneControllerScript.ITEM_ICON_PX), 0.0),
+			"ITEM_SIZES['%s'] = %.0f 不是 %dpx 素材的整数倍，放大后不同像素会差 1px"
+			% [String(item), size, int(SceneControllerScript.ITEM_ICON_PX)])
+		expect(declared.has(String(item)), "ITEM_SIZES 里的 '%s' 没有任何场景摆出来" % String(item))
+	expect(SceneControllerScript.item_sprite_path("cardboard_box")
+		== SceneControllerScript.ITEM_DIR + "icon_cardboard_box.png",
+		"item_sprite_path() 不再映射到 assets/props 的 icon_ 文件，视图与门禁已经各说各话")
+	for bad in ["", "cardboard_box.png", "CardBoardBox", "../endings", "icon_cardboard_box"]:
+		expect(SceneControllerScript.item_sprite_path(String(bad)) == "",
+			"item_sprite_path('%s') 没有拒绝" % String(bad))
+	expect(SceneControllerScript.item_rect("", Vector2(640, 400), Rect2i(0, 0, 32, 32)) == Rect2(),
+		"item_rect('') 没有拒绝")
+	expect(SceneControllerScript.item_rect("cardboard_box", Vector2(640, 400), Rect2i()) == Rect2(),
+		"item_rect 对空 used rect 没有拒绝——脚底会算成零")
+	for bad in [[1], [640, 400, 0], ["640", 400], [1.5, 400]]:
+		expect(SceneControllerScript.item_anchor(bad) == Vector2.ZERO,
+			"item_anchor(%s) 没有拒绝——坏落点会静默变成左上角锚点" % str(bad))
+
+
 ## Longest contiguous run the two strings share. Beats and cards are single sentences, so the
 ## quadratic walk costs nothing and stays exact where a hash or a similarity ratio would guess.
 func _longest_shared_run(text: String, other: String) -> String:
@@ -1493,6 +1574,17 @@ func _test_template_scene() -> void:
 		expect(cat.visible, "CatSprite 是隐藏的，s1_01 是 cat 视角且素材在仓库里")
 	else:
 		expect(false, "模板里没有 CatSprite 节点")
+
+	# The prop layer. s1_01 names no item, so the node has to stay hidden - a visible empty
+	# TextureRect is exactly how a broken anchor would look. And it must draw *before* 小白:
+	# node order is paint order, and a box in front of the cat reads as a different scene.
+	var item := scene.get_node_or_null("ItemSprite") as TextureRect
+	if item != null:
+		expect(not item.visible, "s1_01 没有 item，ItemSprite 却是可见的")
+		expect(cat != null and item.get_index() < cat.get_index(),
+			"ItemSprite 必须排在 CatSprite 前面——小白要站在道具前面（画序由节点顺序决定）")
+	else:
+		expect(false, "模板里没有 ItemSprite 节点")
 
 	_check_layout_boxes(scene, "s1_01")
 	_check_fonts(scene, "s1_01")

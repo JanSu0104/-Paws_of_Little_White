@@ -23,8 +23,8 @@ const PAUSE_MENU_PATH := "res://scenes/pause_menu.tscn"
 ## them - they are consumed by _beats_of()/_text_of() and are allowed to be absent.
 const CONSUMED_KEYS := [
 	"act", "amb", "beats", "beats_en", "bg", "bgm", "cam", "choices", "condition", "day",
-	"depth", "effects", "hint", "hint_en", "id", "next", "offset", "pose", "sfx", "speaker", "speaker_en",
-	"stage", "text", "text_en", "time", "time_en", "variants",
+	"depth", "effects", "hint", "hint_en", "id", "item", "item_pos", "next", "offset",
+	"pose", "sfx", "speaker", "speaker_en", "stage", "text", "text_en", "time", "time_en", "variants",
 ]
 
 ## A scene's `bg` names one full-frame image here (1280×720, docs/美术风格规范.md §三). A scene
@@ -112,6 +112,54 @@ static func cat_offset(raw: Variant) -> Vector2i:
 			return Vector2i.ZERO
 	return Vector2i(int(arr[0]), int(arr[1]))
 
+
+## Story props the prose names (纸箱 / 火腿肠 / 猫粮 …) and the size each is drawn at. The icons
+## are 32×32 art from tools/sprite_process.gd (kind=icon, centered), so every size here is a whole
+## multiple of 32 - adding one without an icon file is what ui_check rejects.
+const ITEM_DIR := "res://assets/props/"
+const ITEM_SIZES := {
+	"cardboard_box": 192.0,
+	"sausage_half": 160.0,
+	"cat_food": 128.0,
+	"milk_saucer": 96.0,
+}
+const ITEM_ICON_PX := 32.0
+
+
+static func item_sprite_path(item: String) -> String:
+	if not ITEM_SIZES.has(item):
+		return ""
+	return ITEM_DIR + "icon_" + item + ".png"
+
+
+## Where a prop touches the ground: `item_pos` is the bottom-centre of the *drawn* art in canvas
+## pixels, not of the 32×32 canvas the icon ships in. Items have no default anchor on purpose -
+## a scene that names an item without saying where it lands would otherwise stand it somewhere
+## plausible but wrong, the same silent failure stage/depth avoids for the cat.
+static func item_anchor(raw: Variant) -> Vector2:
+	if not raw is Array:
+		return Vector2.ZERO
+	var arr: Array = raw
+	if arr.size() != 2:
+		return Vector2.ZERO
+	for v in arr:
+		if not (v is int or (v is float and float(v) == floorf(float(v)))):
+			return Vector2.ZERO
+	return Vector2(float(arr[0]), float(arr[1]))
+
+
+## Node rect for one item: the used (opaque) rect inside the 32×32 icon is scaled to ITEM_SIZES,
+## and its bottom-centre lands on `anchor`. Positioning by the canvas box instead would float the
+## art above the ground line by the icon's transparent padding.
+static func item_rect(item: String, anchor: Vector2, used: Rect2i) -> Rect2:
+	if not ITEM_SIZES.has(item) or used.size.x <= 0 or used.size.y <= 0:
+		return Rect2()
+	var size: float = float(ITEM_SIZES[item])
+	var scale := size / ITEM_ICON_PX
+	var centre_x := float(used.position.x) + float(used.size.x) * 0.5
+	var bottom := float(used.position.y + used.size.y)
+	return Rect2(Vector2(anchor.x - centre_x * scale, anchor.y - bottom * scale), Vector2(size, size))
+
 ## A scene's `next` may name this instead of a scene id: it means "the run is over, show the
 ## ending". tools/gen_scenes.py and tools/ui_check.gd both read the sentinel from here.
 const ENDING_SENTINEL := "ending_demo"
@@ -181,6 +229,7 @@ var _full_text: String = ""
 var _tween: Tween
 
 @onready var background_image: TextureRect = $BackgroundImage
+@onready var item_sprite: TextureRect = $ItemSprite
 @onready var cat_sprite: TextureRect = $CatSprite
 @onready var dialogue_label: RichTextLabel = $DialoguePanel/DialogueText
 @onready var speaker_label: Label = $DialoguePanel/SpeakerName
@@ -324,6 +373,7 @@ func _update_meta() -> void:
 		day_time_label.text = SettingsManager.t("scene.day_time") % [day, time]
 
 	set_background()
+	set_item()
 	set_cat_sprite()
 
 
@@ -335,9 +385,13 @@ func _play_scene_audio(previous_day: int) -> void:
 	if bgm_id != "":
 		AudioManager.play_bgm(bgm_id)
 	AudioManager.play_ambience(String(scene_data.get("amb", "")))
-	var sfx_id := String(scene_data.get("sfx", ""))
-	if sfx_id != "":
-		AudioManager.play_sfx(sfx_id)
+	# `sfx` is a single id or a list: s2_04 names a cough and a TV forecast in the same beats.
+	var sfx_value: Variant = scene_data.get("sfx", "")
+	var sfx_ids: Array = sfx_value if sfx_value is Array else [sfx_value]
+	for raw_id in sfx_ids:
+		var sfx_id := String(raw_id)
+		if sfx_id != "":
+			AudioManager.play_sfx(sfx_id)
 	if previous_day > 0 and int(scene_data.get("day", previous_day)) > previous_day:
 		AudioManager.play_sfx("ui_day")
 
@@ -373,6 +427,31 @@ func set_cat_sprite() -> void:
 		cat_offset(scene_data.get("offset")))
 	cat_sprite.position = box.position
 	cat_sprite.size = box.size
+
+
+## The prop a scene's prose names, standing on the ground line `item_pos` gives. Same shape as
+## set_background(): no field, no file or a malformed anchor hides the node, and ui_check rejects
+## that data instead of letting the icon silently sit somewhere the scene never meant.
+func set_item() -> void:
+	var item := String(scene_data.get("item", ""))
+	var path := item_sprite_path(item)
+	var texture: Texture2D = null
+	if path != "" and ResourceLoader.exists(path):
+		texture = load(path)
+	var used := Rect2i()
+	if texture != null:
+		var img := texture.get_image()
+		if img != null:
+			used = img.get_used_rect()
+	var rect := Rect2()
+	var raw: Variant = scene_data.get("item_pos")
+	if raw is Array and (raw as Array).size() == 2:
+		rect = item_rect(item, item_anchor(raw), used)
+	item_sprite.texture = texture if rect.size.x > 0.0 else null
+	if rect.size.x > 0.0:
+		item_sprite.position = rect.position
+		item_sprite.size = rect.size
+	item_sprite.visible = item_sprite.texture != null
 
 
 func _check_variant_condition(condition: String) -> bool:

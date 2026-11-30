@@ -216,6 +216,7 @@ func _advance_to_choices(scene: Node) -> bool:
 			return true
 		if guard == 0:
 			_check_cat_sprite(scene)
+			_check_item_sprite(scene)
 		await _press(SettingsManager.ACTION_ADVANCE)
 	return false
 
@@ -250,6 +251,38 @@ func _check_cat_sprite(scene: Node) -> void:
 	else:
 		_check(not node.visible,
 			"%s: 回照视角 cam=%s 里还画着小白，她不参与这些画面" % [scene.scene_id, String(scene.scene_data.get("cam", ""))])
+
+
+## The prop the prose names. ui_check rejects bad item data, so what is left to prove live is that
+## the node actually staged it: texture loaded, visible, and standing on the anchor the data gave.
+## The rect is measured through the same item_rect() the view uses, with the used rect read from
+## the texture - the 32×32 canvas has transparent padding, and anchoring by the canvas would float
+## the art above the ground line.
+func _check_item_sprite(scene: Node) -> void:
+	var node := scene.get_node_or_null("ItemSprite") as TextureRect
+	if node == null:
+		_fail("%s: 模板里没有 ItemSprite 节点" % scene.scene_id)
+		return
+	var item := String(scene.scene_data.get("item", ""))
+	if item == "":
+		_check(not node.visible and node.texture == null,
+			"%s: 没有 item，ItemSprite 却还显示着东西" % scene.scene_id)
+		return
+	_check(node.texture != null and node.visible,
+		"%s: item '%s' 没显示出来——图标没导入，或名字不在 ITEM_SIZES 里" % [scene.scene_id, item])
+	if node.texture == null:
+		return
+	var used := node.texture.get_image().get_used_rect()
+	var want: Rect2 = SceneControllerScript.item_rect(
+		item, SceneControllerScript.item_anchor(scene.scene_data.get("item_pos")), used)
+	var rect := node.get_global_rect()
+	_check(rect.is_equal_approx(want) and rect.size.x > 0.0,
+		"%s: item '%s' 应在 %s，节点实际在 %s" % [scene.scene_id, item, str(want), str(rect)])
+	# Paint order, live: the prop is behind 小白, never in front of her.
+	var cat := scene.get_node_or_null("CatSprite") as Control
+	if cat != null:
+		_check(node.get_index() < cat.get_index(),
+			"%s: ItemSprite 排在 CatSprite 后面——道具会挡在小白前面" % scene.scene_id)
 
 
 ## The empty slab the old layout left over is gone only if the panel really shrank: two options

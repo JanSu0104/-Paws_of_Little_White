@@ -54,6 +54,12 @@ const SFX_TRACKS := {
 	"cat_loud": "cat_meow_loud",
 	"steps": "step_soft",
 	"car": "car_pass",
+	"cough": "cough",
+	"dog_bark": "dog_bark",
+	"tv_weather": "tv_weather",
+	"truck_horn": "truck_horn",
+	"shutter": "shutter",
+	"latch": "latch",
 }
 
 ## Ids the code plays directly rather than through scene data. tools/ui_check.gd unions this with

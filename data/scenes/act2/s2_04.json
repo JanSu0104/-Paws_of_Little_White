@@ -7,6 +7,7 @@
   "bg": "window_interior_night",
   "bgm": "rain",
   "amb": "rain",
+  "sfx": ["cough", "tv_weather"],
   "speaker": "",
   "beats": [
     "（夜视画面发绿，全是雪花点）",

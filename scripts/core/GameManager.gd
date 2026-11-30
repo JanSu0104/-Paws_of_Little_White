@@ -19,7 +19,7 @@ const CHOICE_EFFECT_KEYS := ["vars", "npc", "flags_add", "flags_remove"]
 ## Shown on the main menu and written into saves as the release this build came from. The
 ## save-format number lives in state.meta.version and the settings file has its own
 ## SCHEMA_VERSION; bumping one says nothing about the others.
-const GAME_VERSION := "2.11"
+const GAME_VERSION := "2.12"
 
 var state: Dictionary = {
 	"meta": {

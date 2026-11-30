@@ -9,6 +9,8 @@
   "day": 7,
   "time": "白天",
   "bg": "alley_empty",
+  "item": "cardboard_box",
+  "item_pos": [820, 585],
   "bgm": "sad",
   "amb": "city",
   "speaker": "小白",

@@ -9,6 +9,8 @@
   "day": 3,
   "time": "夜",
   "bg": "convenience_store",
+  "item": "sausage_half",
+  "item_pos": [700, 600],
   "bgm": "hunger",
   "amb": "night",
   "sfx": "cat_food",

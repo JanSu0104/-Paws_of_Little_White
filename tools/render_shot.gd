@@ -1,7 +1,7 @@
 extends Node
 
-## 真窗口渲染冒烟测：主菜单、一个正式场景、选择时刻、设置与暂停面板各出一张 PNG，并断言画面上
-## 真的有东西（颜色够多、亮像素够多）。headless 只跑逻辑，版式对得上不代表像素真画得出来。
+## 真窗口渲染冒烟测：主菜单、一个正式场景、带摆件的场景、选择时刻、设置与暂停面板各出一张 PNG，
+## 并断言画面上真的有东西（颜色够多、亮像素够多）。headless 只跑逻辑，版式对得上不代表像素真画得出来。
 ##
 ##   Godot --path . --windowed res://tools/render_shot.tscn
 ## 图写到 /tmp/xiaobai_shots/，用图片查看器或 Read 直接看。
@@ -34,6 +34,8 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
 	await _shoot("main_menu", "res://scenes/main_menu.tscn", false)
 	await _shoot("s1_01", "res://scenes/act1/s1_01.tscn", false)
+	# The prop layer: playtest asserts the rect, this proves the icon actually paints over the art.
+	await _shoot("s2_01", "res://scenes/act2/s2_01.tscn", false)
 	await _shoot_choices()
 	await _shoot("settings", "res://scenes/settings.tscn", true)
 	await _shoot("pause", "res://scenes/pause_menu.tscn", true)
@@ -129,7 +131,7 @@ func _fail(message: String) -> void:
 
 func _report() -> void:
 	# 0 断言或 0 张图的 PASS 是假绿：工具半路断了也必须算失败。
-	_check(shots == 5, "只拍了 %d 张图，工具中途断掉了" % shots)
+	_check(shots == 6, "只拍了 %d 张图，工具中途断掉了" % shots)
 	# 每张图本身要跑 4 条断言（存盘、尺寸、颜色数、亮像素数），少了就是中途没跑完。
 	_check(checks >= shots * 4, "%d 张图只跑了 %d 条断言，渲染检查没有真的执行" % [shots, checks])
 	for line in failures:

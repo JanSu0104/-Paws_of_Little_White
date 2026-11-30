@@ -6,6 +6,7 @@
   "time": "夜",
   "bg": "window_interior_night",
   "bgm": "decision",
+  "sfx": "tv_weather",
   "speaker": "",
   "beats": [
     "（屋里只开了一盏灯）",

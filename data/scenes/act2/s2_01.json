@@ -8,6 +8,8 @@
   "day": 2,
   "time": "白天",
   "bg": "alley_rain",
+  "item": "cardboard_box",
+  "item_pos": [470, 535],
   "bgm": "rain",
   "amb": "rain",
   "speaker": "小白",

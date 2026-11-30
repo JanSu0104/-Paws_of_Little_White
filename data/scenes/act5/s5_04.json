@@ -11,7 +11,7 @@
   "bg": "street_truck",
   "bgm": "danger",
   "amb": "city",
-  "sfx": "car",
+  "sfx": "truck_horn",
   "speaker": "小白",
   "speaker_en": "Xiaobai",
   "beats": [

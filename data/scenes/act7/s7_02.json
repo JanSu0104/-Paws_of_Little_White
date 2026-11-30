@@ -9,6 +9,8 @@
   "day": 7,
   "time": "夜",
   "bg": "granny_home",
+  "item": "milk_saucer",
+  "item_pos": [700, 606],
   "bgm": "home",
   "amb": "purr",
   "speaker": "小白",

@@ -10,6 +10,7 @@
   "time": "白天",
   "bg": "rescue_station",
   "bgm": "warm",
+  "sfx": "latch",
   "speaker": "小白",
   "speaker_en": "Xiaobai",
   "beats": [
