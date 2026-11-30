@@ -77,8 +77,19 @@ func _relabel() -> void:
 
 ## A RichTextLabel reads normal_font_size, not font_size: setting the wrong override name is
 ## silently ignored and the text keeps the size baked into the .tscn.
+##
+## The card is two fixed-height paragraphs, not a scrolling page, so a font step that does not fit
+## does not "get bigger" - it loses its last line. Measured at `large` (48px): 46 characters fit
+## the 196px box, and street_bond's echo is 54. Capping the card body at 36px is the same trade the
+## in-scene dialogue box makes (SceneController.apply_fonts), and ui_check._test_ending_fit()
+## measures every one of the nine cards at every step so a longer ending cannot ship clipped.
+const CARD_BODY_MAX_PX := 36
+
+
 func _apply_rich_font(node: RichTextLabel, kind: String) -> void:
 	var px: int = SettingsManager.font_px(kind)
+	if kind == "body":
+		px = mini(px, CARD_BODY_MAX_PX)
 	node.add_theme_font_size_override("normal_font_size", px)
 	node.add_theme_font_size_override("bold_font_size", px)
 

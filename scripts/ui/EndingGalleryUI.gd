@@ -4,7 +4,11 @@ extends Control
 ## The nine cells show up twice: under the ending card and behind the main menu's 「结局图鉴」
 ## button. `build()` is static and shared because those two must not be able to disagree about
 ## what an unlocked ending looks like - a second copy would drift the first time the palette moved.
-const GALLERY_CELL := Vector2(112, 60)
+## 112 x 68, not x 60: a cell holds two wrapped lines of the 24px dense step, and that is 64px of
+## line box. At 60 the second line was clipped away vertically - 「活下来的小白」 drew as
+## 「活下来的」 with nothing under it (author 2026-11-30 screenshot). ui_check._test_ending_gallery()
+## now measures the line count against the cell, so a longer ending title fails here.
+const GALLERY_CELL := Vector2(112, 68)
 const GALLERY_COLUMNS := 9
 
 @onready var title_label: Label = $TitleLabel
@@ -43,7 +47,10 @@ static func build(container: GridContainer, header: Label) -> void:
 		label.add_theme_font_size_override("font_size", px)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# ARBITRARY, not WORD_SMART: Chinese has no spaces, so a word-smart wrap finds no break
+		# point and gives up - with clip_text on, 「活下来的小白」 rendered as 「活下来的」 on the
+		# first line and nothing after it (the v2.12 screenshot the author sent back).
+		label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 		label.clip_text = true
 		label.custom_minimum_size = GALLERY_CELL
 		container.add_child(label)

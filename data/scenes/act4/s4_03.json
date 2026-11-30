@@ -4,7 +4,7 @@
   "cam": "cat",
   "pose": "three_quarter",
   "stage": "left",
-  "depth": "far",
+  "depth": "near",
   "offset": [-32, -44],
   "day": 4,
   "time": "白天",

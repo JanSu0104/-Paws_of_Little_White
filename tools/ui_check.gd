@@ -118,6 +118,7 @@ func _ready() -> void:
 	await _test_narrative_reachability()
 	await _test_flag_lifecycle()
 	await _test_epilogue_distinct()
+	await _test_story_clock()
 	await _test_field_consumers()
 	await _test_cat_poses()
 	await _test_scene_items()
@@ -137,6 +138,7 @@ func _ready() -> void:
 	await _test_scene_uids()
 	await _test_scene_references()
 	await _test_ending_scene()
+	await _test_ending_fit()
 	await _test_ending_gallery()
 
 	for f in failures:
@@ -2241,6 +2243,34 @@ func _test_ending_gallery() -> void:
 	else:
 		expect(ohead.text != "", "the gallery overlay's progress header is empty")
 
+	# A cell is 112 x 68 for two wrapped lines of the 24px step. The old 60px cell clipped the
+	# second line away vertically, so 「活下来的小白」 drew as 「活下来的」 and nothing else - the
+	# author's 2026-11-30 screenshot. Measure the real wrapped height of every title against the
+	# cell at every step, not just the text string.
+	for step in SettingsManager.FONT_STEPS:
+		SettingsManager.set_value("font_size", step)
+		var probe = await _instantiate(GALLERY_PANEL)
+		if probe == null:
+			continue
+		var plist := probe.get_node_or_null("GalleryPanel/GalleryBox/GalleryList") as GridContainer
+		if plist != null:
+			for i in plist.get_child_count():
+				var cell := plist.get_child(i) as Label
+				if cell == null:
+					continue
+				expect(cell.autowrap_mode == TextServer.AUTOWRAP_ARBITRARY,
+					"结局图鉴格子用了 WORD_SMART 折行：中文没有空格，找不到断点就整行裁掉（'%s'）" % cell.text)
+				var font := cell.get_theme_font("font")
+				var fpx := cell.get_theme_font_size("font_size")
+				if font != null and fpx > 0 and cell.size.x > 0.0:
+					var measured := font.get_multiline_string_size(
+						cell.text, HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, fpx)
+					expect(measured.y <= cell.size.y + 0.5,
+						"%s: 图鉴格子 '%s' 折行后要 %.0fpx，格子只有 %.0fpx——第二行会被裁掉"
+						% [step, cell.text, measured.y, cell.size.y])
+		await _release(probe)
+	SettingsManager.set_value("font_size", "normal")
+
 	if cards != null:
 		var clist := cards.get_node_or_null("GalleryPanel/GalleryBox/GalleryList") as GridContainer
 		var chead := cards.get_node_or_null("GalleryPanel/GalleryBox/GalleryLabel") as Label
@@ -2482,4 +2512,105 @@ func _test_english_fit() -> void:
 				expect(size.y <= height,
 					"%s: 英文变体正文 %dpx 折行后高 %.0f，超过对白框 %.0f：\"%s\""
 					% [String(scene.get("id", "?")), px, size.y, height, String(line)])
+
+## The ending card is two fixed-height paragraphs, so a step that does not fit does not grow the
+## box - it silently drops the last line. That is exactly what shipped in v2.11 and v2.12: at
+## `large` (48px) all nine cards overflowed, street_bond by two whole lines, and the screenshot the
+## author sent back showed 「它...」 cut mid-sentence. EndingSceneController caps the card body at
+## 36px; this measures the real wrapped height of every card at every step, so a longer ending
+## fails here instead of reading as a typo on screen.
+func _test_ending_fit() -> void:
+	var ids := {}
+	for entry in GameManager.endings_data:
+		ids[String(entry.get("id", ""))] = entry
+	expect(ids.size() == 9, "结局数据不是 9 条，折行门禁只量到 %d 条" % ids.size())
+	var original: Variant = SettingsManager.get_value("font_size")
+	for step in SettingsManager.FONT_STEPS:
+		SettingsManager.set_value("font_size", step)
+		var scene = await _instantiate("res://scenes/ending.tscn")
+		if scene == null:
+			continue
+		var cat := scene.get_node_or_null("EndingPanel/CatText") as RichTextLabel
+		var echo := scene.get_node_or_null("EndingPanel/EchoText") as RichTextLabel
+		expect(cat != null and echo != null, "ending 场景缺少 CatText / EchoText，折行门禁量不了")
+		if cat == null or echo == null:
+			await _release(scene)
+			continue
+		# EndingSceneController._relabel() 只在 _ready 里跑一次；换字号时它自己会重排，这里
+		# 直接把九张卡的正文灌进去，量的是「最坏的那一张」而不是默认那一张。
+		for eid in ids:
+			var info: Dictionary = ids[eid]
+			cat.text = "[color=#ffd866]%s[/color]\n%s" % [
+				SettingsManager.t("ending.cat_tag"), EndingJudge.localized_field(info, "cat_text")]
+			echo.text = "[color=#88ccff]%s[/color]\n%s" % [
+				SettingsManager.t("ending.echo_tag"), EndingJudge.localized_field(info, "echo_text")]
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var cat_need := cat.get_content_height()
+			var echo_need := echo.get_content_height()
+			expect(cat_need <= cat.size.y + 0.5,
+				"%s/%s: 结局卡正文需要 %.0fpx，框只有 %.0fpx——最后一行会被裁掉"
+				% [step, eid, cat_need, cat.size.y])
+			expect(echo_need <= echo.size.y + 0.5,
+				"%s/%s: 结局卡回照需要 %.0fpx，框只有 %.0fpx——最后一行会被裁掉"
+				% [step, eid, echo_need, echo.size.y])
+		await _release(scene)
+	SettingsManager.set_value("font_size", original)
+
+## The day/time line is the one piece of continuity the player reads without being told to. It was
+## wrong: s4_05 was day 5 night and s5_01 day 5 daytime, so entering act 5 the clock went backwards
+## by a night (author asked for a 「再检查一遍游戏顺序与剧情」 pass, 2026-11-30). Scenes form a
+## graph, not a list, so this walks the *story* order - act 1..6 by act, then the epilogues - and
+## requires the clock to never run backwards. Act 7 is excluded from the comparison against act 6
+## because its eight scenes are exclusive siblings, not a sequence.
+const EPILOGUE_ACT := 7
+
+func _test_story_clock() -> void:
+	# Order of the day within one day. 雨中 shares 白天's slot: it is a weather, not a later hour.
+	var rank := {"清晨": 1, "白天": 2, "雨中": 2, "傍晚": 3, "夜": 4, "深夜": 5}
+	for key in rank:
+		expect(SettingsManager.has_string("time." + String(key)),
+			"时间档 '%s' 没有对应的 i18n 条目，英文模式下会回落中文" % String(key))
+
+	var ordered: Array = []
+	for scene_id in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		if int(entry.get("act", 0)) < EPILOGUE_ACT:
+			ordered.append(String(scene_id))
+	ordered.sort_custom(func(a: String, b: String):
+		var ea: Dictionary = GameManager.scenes_data[a]
+		var eb: Dictionary = GameManager.scenes_data[b]
+		return int(ea.get("act", 0)) < int(eb.get("act", 0)) or (
+			int(ea.get("act", 0)) == int(eb.get("act", 0)) and a < b))
+
+	var worst := ""
+	var prev_id := ""
+	var prev_key := -1
+	var prev_day := -1
+	for scene_id in ordered:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		var day := int(entry.get("day", 0))
+		var time := String(entry.get("time", ""))
+		expect(day >= 1 and day <= 7, "%s 的 day 是 %d，剧本只有七天" % [scene_id, day])
+		expect(rank.has(time), "%s 的 time '%s' 不在时间档里（%s）" % [scene_id, time, ", ".join(rank.keys())])
+		if not rank.has(time):
+			continue
+		var key := day * 10 + int(rank[time])
+		if prev_key >= 0 and key < prev_key:
+			worst = "%s（第%d天%s）排在 %s（第%d天%s）之后" % [
+				scene_id, day, time, prev_id, prev_day, "?"]
+			expect(false, "剧情时钟倒退了：%s——玩家会看到时间往回走" % worst)
+		prev_key = key
+		prev_day = day
+		prev_id = scene_id
+
+	# The epilogues all sit inside day 7; what matters there is that each one is a plausible
+	# continuation of the night before, so they may not land before 清晨 of day 7.
+	for scene_id in GameManager.scenes_data:
+		var entry: Dictionary = GameManager.scenes_data[scene_id]
+		if int(entry.get("act", 0)) != EPILOGUE_ACT:
+			continue
+		expect(int(entry.get("day", 0)) == 7,
+			"第七幕的 %s 不在第 7 天（现在是第 %d 天）——八个尾声都是第七天内的分支"
+			% [scene_id, int(entry.get("day", 0))])
 
