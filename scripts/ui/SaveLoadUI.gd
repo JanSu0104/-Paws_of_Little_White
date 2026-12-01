@@ -14,6 +14,7 @@ const ROW_SIZE := Vector2(1080, 60)
 @onready var status_label: Label = $StatusLabel
 @onready var hint_label: Label = $HintLabel
 @onready var row_box: VBoxContainer = $RowBox
+@onready var close_button: Button = $CloseButton
 
 var _rows: Array = []
 var _buttons: Array = []
@@ -24,17 +25,21 @@ var _pending_slot := 0
 
 
 func _ready() -> void:
+	SceneController.style_action_button(close_button)
+	close_button.pressed.connect(GameManager.close_top_overlay)
 	SettingsManager.settings_changed.connect(_on_setting_changed)
 	rebuild()
 
 
 func rebuild(focus_slot: int = 0) -> void:
 	for child in row_box.get_children():
+		row_box.remove_child(child)
 		child.queue_free()
 	_rows.clear()
 	_buttons.clear()
 
 	var px: int = SettingsManager.font_px("button")
+	var focus: Button = null
 	for slot in _slot_list():
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 16)
@@ -47,6 +52,8 @@ func rebuild(focus_slot: int = 0) -> void:
 		info.pressed.connect(_on_slot_pressed.bind(slot))
 		line.add_child(info)
 		_buttons.append(info)
+		if slot == focus_slot:
+			focus = info
 
 		var row := {"slot": slot, "info": info}
 		if slot != AUTO_SLOT:
@@ -61,9 +68,11 @@ func rebuild(focus_slot: int = 0) -> void:
 		_rows.append(row)
 
 	_relabel()
+	_buttons.append(close_button)
 	FocusNav.chain(_buttons)
-	if not _buttons.is_empty():
-		(_buttons[0] as Button).grab_focus()
+	if focus == null:
+		focus = _buttons[0] as Button
+	focus.grab_focus()
 
 
 func _slot_list() -> Array:
@@ -78,6 +87,8 @@ func _slot_list() -> Array:
 func _relabel() -> void:
 	title_label.text = SettingsManager.t("save.title") if mode == "save" else SettingsManager.t("save.load_title")
 	hint_label.text = SettingsManager.t("save.hint")
+	close_button.text = SettingsManager.t("menu.back")
+	close_button.add_theme_font_size_override("font_size", SettingsManager.font_px("dense"))
 	title_label.add_theme_font_size_override("font_size", SettingsManager.font_px("title"))
 	hint_label.add_theme_font_size_override("font_size", SettingsManager.font_px("dense"))
 	status_label.add_theme_font_size_override("font_size", SettingsManager.font_px("hud"))
@@ -94,7 +105,8 @@ func _row_text(slot: int) -> String:
 		head = SettingsManager.t("save.slot") % slot
 	var info: Dictionary = StateManager.get_slot_info(slot)
 	if info.is_empty():
-		return "%s · %s" % [head, SettingsManager.t("save.empty")]
+		var key := "save.unreadable" if StateManager.has_save(slot) else "save.empty"
+		return "%s · %s" % [head, SettingsManager.t(key)]
 
 	var where := SettingsManager.t("scene.day") % int(info.day)
 	var scene_data: Dictionary = GameManager.scenes_data.get(String(info.scene), {})
@@ -136,13 +148,14 @@ func _write(slot: int) -> void:
 	else:
 		_say(SettingsManager.t("save.failed"))
 		AudioManager.play_sfx("ui_error")
-	rebuild()
+	rebuild(slot)
 
 
 func _read(slot: int) -> void:
 	var ok := StateManager.load_auto_save() if slot == AUTO_SLOT else StateManager.load_game(slot)
 	if not ok:
-		_say(SettingsManager.t("save.nothing"))
+		var key := "save.unreadable" if StateManager.has_save(slot) else "save.nothing"
+		_say(SettingsManager.t(key))
 		AudioManager.play_sfx("ui_error")
 		return
 	_pending_slot = 0
@@ -159,7 +172,7 @@ func _on_delete_pressed(slot: int) -> void:
 	_pending_slot = 0
 	StateManager.delete_save(slot)
 	_say(SettingsManager.t("save.deleted") % slot)
-	rebuild()
+	rebuild(slot)
 
 
 func _say(text: String) -> void:

@@ -238,8 +238,13 @@
 - **回滚**：`StateManager.snapshot_before_choice()` / `rollback_to_last_choice()`
   （`user://choice_snapshot.json`）。状态与场景 ID 一起回退——只回滚状态会让玩家站在
   已经做完决定的下一幕里，属性却退回决定之前。
+  v2.14 起新局有独立 `meta.run_id`，回滚只接受本局快照。旧快照和旧存档的缺省 ID 都为空。
 - **自动存档**：`SettingsManager.is_autosave_enabled()` 控制，写 `user://auto_save.json`
   （`AUTO_SLOT = -1`，与 5 个手动槽分开）。
+- **存档与图鉴**：v2.14 起写入先落同目录临时文件，再替换原文件。读档先验证场景，再更新内存。
+  `user://ending_gallery.json` 单独保存已解锁归宿，旧存档里的归宿记录在读取时合并。
+- **对白操作**：画面右下角按钮随对白显示「显示全文」「继续」或「做出选择」，选项出现时隐藏。
+  右上角「暂停」与 Esc 共同打开暂停菜单。切换语言保留当前对白位置，覆盖层关闭后恢复原焦点。
 - **游戏图标**：`assets/icons/icon_128.png`（128×128 RGBA），由 `tools/make_icon.gd`
   从小白正面素材生成，仍在 9 色色板内、可复现。`project.godot` 的
   `application/config/icon` 指向它，`tools/ui_check.gd` 断言它不等于 Godot 默认的
@@ -605,8 +610,8 @@ aigame/
 | -1 | death | `health <= 0` **或** `stamina <= 0`（由 `is_dead()` 判定，不走 `conditions`） | 无 |
 
 > **`death` 目前打不到**（已知限制，不是 bug 泄漏）：全剧本没有随时间掉血/掉体力的生存钟，
-> 只有选择带来的增减。`tools/reachability.py` 穷举 179,728 条路径，最低值只到
-> health 60 / stamina 25。它仍占结局图鉴一格，作为「体力耗尽」的兜底失败结局保留。
+> 只有选择带来的增减。它仍占结局图鉴一格，作为「体力耗尽」的兜底失败结局保留。路径数与复跑命令见
+> [制作流程与审查规范](devlog/制作流程与审查规范.md)。
 > **每个结局必须写 `bgm`**（v2.7 起）：曲目 id 在 `AudioManager.BGM_TRACKS` 里，
 > `ui_check` 断言 9 个结局全部有曲目且至少 5 种不同情绪；`death` 用 `ending_dark`。
 
@@ -884,7 +889,7 @@ Agent 不碰账号与 token。
 | 对白文字下面没有背景板，直接压在插画上 | 作者 2026-11-23 圈着 s1_01 的截图说「把这个文字的背景去掉」；模板 `DialoguePanel` 因此是纯 `Control`，位置 / 尺寸 / 锚点一字未动，只是不再画东西 | 保持。右侧**选项**板的深色板不在圈内，仍然保留。不要「顺手补一块背景」——`_test_template_scene()` 断言节点类型，ColorRect 会 FAIL。可读性现在靠 2px 描边；背景文字带的压暗与门禁已于 2026-11-29 撤掉，五张图带内偏亮（名单与数值见 §3） |
 | 非 16:9 窗口里画面两侧（或上下）有黑边 | `stretch/aspect="keep"` 绝不拉伸，这是美术硬规则 | 保持。黑边是窗口形状的问题，不是倍率算错；`window_probe._test_visible()` 断言「画面恰好填满一条边」，两条边都没填满才算 bug |
 | 窗口比工作区大时会被代码改小 | 那种尺寸画面必然有一部分在屏幕外、标题栏够不着，玩家什么也做不了 | 保持，且**只**在这一种情况动窗口；`clamp_keep_ratio()` 按比例夹，不改形状 |
-| `death` 结局打不到 | 没有随时间掉血/掉体力的机制，穷举 179,728 条路径最低只到 health 60 / stamina 25 | 保留为兜底失败结局；要真做得加生存钟 |
+| `death` 结局打不到 | 当前剧本没有随时间消耗健康或体力的机制 | 保留为兜底失败结局，见「结局判定」 |
 | s6_04「走向公园」效果为空 | 有意的「无路可选」节拍，只推进剧情 | 保持 |
 | 全屏切换只能手测 | `--windowed` 自检会抢屏幕，headless 拿不到真实窗口 | `window_probe` 覆盖窗口态，全屏靠人工 |
 | 桌面版下载不要指望魔搭创空间 | 静态空间承载不了 68–176 MB 那个量级的文件：实测线上 `小白流浪猫生存物语.exe`（95 MB）、`linux/…x86_64`（68 MB）、`macos/….app/Contents/MacOS/小白：流浪猫生存物语`（170 MB，**无扩展名**）全 **404**，只有 2 MB 的散装 `.pck` 能 serve（206） | 保持：空间只放网页版（作者 2026-11-19 确认「只是网页版每次用最新版」）。桌面包留在本地 `exports/vX.Y/`，要分发走 itch.io / Steam 或单独的文件托管 |
@@ -1003,11 +1008,8 @@ v1.6.1 曾把第一种当 bug 修、把玩家锁死在四个尺寸上，已被 v
 编辑 `data/endings.json` 的 `conditions`（`flags_required` / `flags_forbidden` / `vars`），
 判定按 `priority` 从高到低取第一个满足者；`death` 不看 `conditions`，由
 `EndingJudge.is_dead()`（`health <= 0` 或 `stamina <= 0`）短路。
-**改完必须跑 `python3 tools/reachability.py`**——它穷举所有选择路径，会直接告诉你
-哪个结局变得打不到了（退出码 0 = 9 个全可达，1 = 有不可达）。**当前基线是 8/9，退出码 1**：
-唯一不可达的是 `death`（没有生存钟，见「已知限制」）。所以判回归看的是「有没有掉出
-`granny_home` / `street_bond` / `cat_leader_end` / `traveler` / `survivor` / `missed_window` /
-`adopted` / `rescue` 这 8 个」，而不是退出码本身。
+改完必须跑 `python3 tools/reachability.py`，报告中只允许预留的 `death` 不可达。
+真实引擎复跑命令见 [制作流程与审查规范](devlog/制作流程与审查规范.md)。
 
 ### Q: 如何测试单个场景？
 在 Godot 编辑器中打开对应 .tscn 文件，点击运行按钮。

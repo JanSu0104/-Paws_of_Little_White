@@ -111,7 +111,8 @@ def check(sources: Path, problems: list[str]) -> list[str]:
     if not PUB.is_dir():
         problems.append(f"{PUB.relative_to(ROOT)}/ does not exist - run without --check first")
         return names
-    for name in (*names, ARCHIVE, *AUTHORED):
+    checksummed = set(names) | {ARCHIVE, *AUTHORED}
+    for name in sorted(checksummed):
         if not (PUB / name).is_file():
             problems.append(f"publish/{name} is missing")
     if not (PUB / ".gdignore").is_file():
@@ -122,17 +123,20 @@ def check(sources: Path, problems: list[str]) -> list[str]:
     manifest = load_manifest()
     if not manifest:
         problems.append(f"publish/{MANIFEST} is missing - run without --check to rewrite it")
-    listed = set(manifest) | {MANIFEST}
-    actual = {p.name for p in PUB.iterdir() if p.is_file()}
-    for extra in sorted(actual - listed - set(DOTFILES)):
-        problems.append(f"publish/{extra} is not in {MANIFEST} - it would be uploaded by mistake")
+    allowed = checksummed | {MANIFEST, *DOTFILES}
+    for entry in sorted(PUB.iterdir()):
+        if entry.name not in allowed or not entry.is_file():
+            problems.append(f"publish/{entry.name} is not an allowed upload file")
+    for extra in sorted(set(manifest) - checksummed):
+        problems.append(f"{MANIFEST} includes unexpected file {extra}")
+    for name in sorted(checksummed):
+        if (PUB / name).is_file() and manifest.get(name) != sha256(PUB / name):
+            problems.append(f"publish/{name} does not match {MANIFEST}")
     for name in sorted(names):
         size = (PUB / name).stat().st_size if (PUB / name).is_file() else -1
         declared = config["fileSizes"].get(name)
         if declared is not None and size != declared:
             problems.append(f"publish/{name} is {size} bytes, GODOT_CONFIG declares {declared}")
-        if (PUB / name).is_file() and manifest.get(name) != sha256(PUB / name):
-            problems.append(f"publish/{name} does not match {MANIFEST}")
         if (PUB / name).is_file() and sources.is_dir() and (sources / name).is_file() \
                 and (PUB / name).read_bytes() != (sources / name).read_bytes():
             problems.append(f"publish/{name} differs from {sources.relative_to(ROOT)}/{name} - rebuild it")

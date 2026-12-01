@@ -59,14 +59,7 @@ func _apply_fonts() -> void:
 
 func _style_buttons() -> void:
 	for button in [start_button, load_button, gallery_button, settings_button, quit_button]:
-		(button as Button).add_theme_stylebox_override("normal",
-			SceneStyles.choice_style(SceneStyles.CHOICE_FILL, SceneStyles.CHOICE_BORDER))
-		(button as Button).add_theme_stylebox_override("hover",
-			SceneStyles.choice_style(SceneStyles.CHOICE_FILL_HOVER, SceneStyles.CHOICE_BORDER))
-		(button as Button).add_theme_stylebox_override("pressed",
-			SceneStyles.choice_style(SceneStyles.CHOICE_FILL_PRESSED, SceneStyles.CHOICE_BORDER))
-		(button as Button).add_theme_stylebox_override("focus",
-			SceneStyles.choice_style(SceneStyles.CHOICE_FILL_HOVER, SceneStyles.CHOICE_BORDER))
+		SceneStyles.style_action_button(button)
 
 
 func _on_setting_changed(key: String) -> void:
@@ -93,7 +86,7 @@ func _on_start_pressed() -> void:
 
 
 func _on_load_pressed() -> void:
-	GameManager.open_overlay(SAVE_LOAD_PATH)
+	GameManager.open_overlay(SAVE_LOAD_PATH, {"mode": "load"})
 
 
 func _on_gallery_pressed() -> void:

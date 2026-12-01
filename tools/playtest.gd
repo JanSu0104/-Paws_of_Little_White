@@ -17,7 +17,7 @@ extends Node
 const MAX_ADVANCES := 60
 const MAX_STEPS := 400
 const MAX_POLL := 24
-const PROTECTED := ["user://auto_save.json", "user://choice_snapshot.json"]
+const PROTECTED := ["user://auto_save.json", "user://choice_snapshot.json", StateManager.ENDING_GALLERY_PATH]
 
 const SceneControllerScript := preload("res://scripts/scenes/SceneController.gd")
 
@@ -65,6 +65,7 @@ func _run() -> void:
 	ids.sort()
 	for sid in ids:
 		await _walk_scene(String(sid))
+	await _exercise_branch_reactions()
 	await _flush()
 	print("PLAYTEST phase scenes done %s" % _alive_nodes())
 	await _exercise_panels()
@@ -73,10 +74,13 @@ func _run() -> void:
 	await _exercise_main_menu()
 	await _flush()
 	print("PLAYTEST phase menu done %s" % _alive_nodes())
+	await _exercise_dialogue_controls()
 	await _exercise_choice_keyboard()
 	await _flush()
 	print("PLAYTEST phase keyboard done %s" % _alive_nodes())
 	await _playthroughs()
+	await _play_witness_routes()
+	await _exercise_ending_menu()
 	await _flush()
 	print("PLAYTEST phase playthroughs done %s" % _alive_nodes())
 	await _sweep_endings()
@@ -204,7 +208,7 @@ func _verify_navigation(from_sid: String, next_id: String) -> void:
 
 # --------------------------------------------------------------------- driving input
 
-## 按 advance 直到选择出现、场景被换掉（节点被释放）。打字机每段最短 0.3 秒，中途按一次是
+## 按 advance 直到选择出现、场景被换掉（节点被释放）。打字机中途按一次是
 ## 「跳过动画」，再按一次才真的翻页，所以要留够次数。
 func _advance_to_choices(scene: Node) -> bool:
 	for guard in MAX_ADVANCES:
@@ -382,6 +386,16 @@ func _press_key(keycode: Key) -> void:
 	await get_tree().process_frame
 
 
+func _click_control(control: Control) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = control.get_global_rect().get_center()
+		event.pressed = pressed
+		get_tree().root.push_input(event, true)
+		await get_tree().process_frame
+
+
 ## 复位 → 预置条件要的状态 → 进场。这里刻意不用 restart_run()：它内部会 goto s1_01，
 ## 于是同一帧出现两次 change_scene_to_file。Godot 4.4 只处理最后一次待换场景，前一个实例
 ## 被摘出树却没人释放（实测每个约 12 个 Label、5 个 ProgressBar 挂在 ObjectDB 里）。
@@ -480,6 +494,87 @@ func _read_numbers(source: Dictionary, wanted: Dictionary) -> Dictionary:
 
 # --------------------------------------------------------------------- panels
 
+func _exercise_branch_reactions() -> void:
+	var reactions := {
+		"s3_01": {"s3_02": ["met_clerk", "no_clerk"], "s3_03": ["ate", "walked_away"]},
+		"s4_03": {"s4_04": ["approached", "ran_away"]},
+	}
+	for locale in ["zh", "en"]:
+		SettingsManager.set_value("language", locale)
+		var beat_key := "beats" if locale == "zh" else "beats_en"
+		for start in reactions:
+			var targets: Dictionary = reactions[start]
+			for index in 2:
+				var source := await _enter(String(start))
+				if source == null or not await _advance_to_choices(source):
+					_fail("%s: 无法打开选择以核对后续对白" % start)
+					continue
+				var buttons := _live_buttons(source)
+				if index >= buttons.size():
+					_fail("%s: 用于检查后续对白的第 %d 个选择没有出现" % [start, index + 1])
+					continue
+				(buttons[index] as Button).pressed.emit()
+				for target in targets:
+					var scene := await _await_scene(String(target))
+					if scene == null:
+						_fail("%s: 第 %d 个选择没有进入 %s" % [start, index + 1, target])
+						break
+					var variant: String = targets[target][index]
+					var entry: Dictionary = GameManager.scenes_data[target]
+					var expected: Array = entry[beat_key] + entry.variants[variant][beat_key]
+					_check(scene.beats == expected,
+						"%s: 第 %d 个选择在 %s 没有显示 %s 对白（%s）" % [start, index + 1, target, variant, locale])
+					if target != targets.keys().back():
+						await _advance_to_choices(scene)
+	SettingsManager.set_value("language", "zh")
+
+
+func _exercise_dialogue_controls() -> void:
+	var scene := await _enter("s1_01")
+	if scene == null:
+		return
+	var pause := scene.get_node("PauseButton") as Button
+	var next := scene.get_node("ContinueButton") as Button
+	var first_beat: int = scene.beat_index
+	await _click_control(pause)
+	_check(GameManager.is_overlay_open() and scene.beat_index == first_beat,
+		"点暂停按钮应打开菜单且保持当前对白")
+	await _press_key(KEY_ESCAPE)
+	_check(not GameManager.is_overlay_open(), "屏幕暂停按钮打开的菜单应可用 Esc 关闭")
+	if not scene.is_waiting_input:
+		await _click_control(next)
+		_check(scene.is_waiting_input and scene.beat_index == first_beat,
+			"显示全文只应结束打字，不应推进下一段")
+	var beat_before: int = scene.beat_index
+	await _click_control(next)
+	_check(scene.beat_index == beat_before + 1, "继续按钮应只推进一段")
+	if not await _advance_to_choices(scene):
+		return
+	_check(not next.visible, "选择显示时应隐藏继续按钮")
+	var option := scene.get_node("ChoicePanel/ChoiceList").get_child(0) as Button
+	var selected := scene.get_node("ChoicePanel/ChoiceList").get_child(1) as Button
+	selected.grab_focus()
+	await _click_control(pause)
+	SettingsManager.set_value("language", "en")
+	SettingsManager.set_value("font_size", "large")
+	await get_tree().process_frame
+	_check(option.text == scene.current_choices[0].text_en and option.tooltip_text == scene.current_choices[0].hint_en,
+		"在选项中切换语言后，按钮与提示应立即切换")
+	var dialogue := scene.get_node("DialoguePanel/DialogueText") as RichTextLabel
+	_check(scene.beat_index == scene.beats.size() and dialogue.text == scene.beats.back(),
+		"切换语言应保留最后一段对白及进度")
+	_check(dialogue.get_theme_font_size("normal_font_size") == 36,
+		"现场切到英文时，大字号对白仍须封顶 36px")
+	await _press_key(KEY_ESCAPE)
+	_check(selected.has_focus(), "关闭暂停菜单应恢复原来选中的选项")
+	SettingsManager.set_value("language", "zh")
+	SettingsManager.set_value("font_size", "small")
+	await get_tree().process_frame
+	_check(option.get_theme_font_size("font_size") == 24 and option.text == scene.current_choices[0].text,
+		"现场切换字号和中文后，已有选项应跟随设置")
+	SettingsManager.set_value("font_size", "normal")
+
+
 func _exercise_panels() -> void:
 	var scene := await _enter("s1_01")
 	if scene == null:
@@ -559,6 +654,26 @@ func _exercise_main_menu() -> void:
 	await _press(SettingsManager.ACTION_PAUSE)
 	_check(GameManager.ui_overlay_depth == 0, "Esc 没能关掉图鉴（深度 %d）" % GameManager.ui_overlay_depth)
 	_check(get_tree().current_scene == menu, "关掉图鉴把主菜单一起换掉了")
+
+	GameManager.state.meta.scene = "s1_03"
+	_check(StateManager.auto_save(), "主菜单读档测试无法创建自动存档")
+	menu._refresh_load_state()
+	var load_button := menu.get_node("VBox/LoadButton") as Button
+	await _click_control(load_button)
+	var load_panel := GameManager.top_overlay() as SaveLoadUI
+	if load_panel == null or load_panel.mode != "load":
+		_fail("主菜单的读取存档没有打开读档模式")
+		return
+	await _click_control(load_panel.close_button)
+	_check(not GameManager.is_overlay_open() and load_button.has_focus(), "存读档返回应关闭面板并归还焦点")
+	await _click_control(load_button)
+	load_panel = GameManager.top_overlay() as SaveLoadUI
+	if load_panel == null:
+		_fail("主菜单第二次点击读取存档没有打开面板")
+		return
+	var autosave := load_panel.row_box.get_child(0).get_child(0) as Button
+	await _click_control(autosave)
+	_check(await _await_scene("s1_03") != null, "主菜单读取自动存档没有恢复到存档场景")
 
 
 ## 键盘选一次：↑↓ 走焦点、Enter 确认，和主菜单、暂停菜单同一套手感。
@@ -799,8 +914,9 @@ func _playthroughs() -> void:
 		print("PLAYTEST %s -> ending '%s'" % [policy, reached])
 
 
-func _playthrough(policy: String) -> String:
+func _playthrough(policy: String, route: Array = []) -> String:
 	GameManager.restart_run()
+	var route_index := 0
 	for step in MAX_STEPS:
 		var scene := get_tree().current_scene
 		if scene == null:
@@ -808,6 +924,9 @@ func _playthrough(policy: String) -> String:
 			continue
 		if scene.get("ending_id") != null:
 			_check_ending_audio(String(scene.ending_id))
+			if route_index != route.size():
+				_fail("%s: 路线还有未执行的选项" % policy)
+				return ""
 			return String(scene.ending_id)
 		if scene.get("scene_id") == null:
 			return ""
@@ -820,13 +939,54 @@ func _playthrough(policy: String) -> String:
 			await _press(SettingsManager.ACTION_ADVANCE)
 			continue
 		var index := 0
-		if policy == "last":
+		if not route.is_empty():
+			if route_index >= route.size() or route[route_index].scene != scene.scene_id:
+				_fail("%s: 路线的第 %d 步与当前场景 %s 不符" % [policy, route_index + 1, scene.scene_id])
+				return ""
+			index = int(route[route_index].choice)
+			if index < 0 or index >= buttons.size():
+				_fail("%s: %s 选项 %d 实际不可选" % [policy, scene.scene_id, index])
+				return ""
+			route_index += 1
+		elif policy == "last":
 			index = buttons.size() - 1
 		elif policy == "rotate":
 			index = step % buttons.size()
 		(buttons[index] as Button).pressed.emit()
 		await get_tree().process_frame
 	return ""
+
+
+## python3 tools/reachability.py --routes /tmp/xiaobai-routes.json
+## Godot --headless --path . res://tools/playtest.tscn -- /tmp/xiaobai-routes.json
+func _play_witness_routes() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty():
+		return
+	var routes: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
+	if not routes is Dictionary or routes.is_empty():
+		_fail("可达性路线文件无法读取: %s" % args[0])
+		return
+	for ending in routes:
+		var reached := await _playthrough(String(ending), routes[ending])
+		_check(reached == ending, "路线 %s 最终进了 %s" % [ending, reached])
+		print("PLAYTEST witness %s -> '%s'" % [ending, reached])
+
+
+func _exercise_ending_menu() -> void:
+	var ending := get_tree().current_scene as EndingSceneController
+	if ending == null:
+		_fail("完成路线后没有结局卡")
+		return
+	var id := ending.ending_id
+	GameManager.state.ending_gallery.clear()
+	StateManager.restore_ending_gallery()
+	_check(id in GameManager.state.ending_gallery, "清空内存后应能从磁盘恢复已解锁的结局")
+	await _press_key(KEY_RIGHT)
+	_check(ending.menu_btn.has_focus(), "结局卡应可用方向键选中返回主界面")
+	await _press_key(KEY_ENTER)
+	await get_tree().process_frame
+	_check(get_tree().current_scene is MainMenuUI, "结局卡应能直接返回主界面")
 
 
 # --------------------------------------------------------------------- endings

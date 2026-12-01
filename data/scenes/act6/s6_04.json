@@ -46,8 +46,8 @@
     {
       "text": "跳进窗里",
       "text_en": "Leap through the window",
-      "hint": "她让你进了屋",
-      "hint_en": "She lets you inside",
+      "hint": "窗后的人让你进了屋",
+      "hint_en": "The person at the window lets you in",
       "condition": "flags.opened_window && vars.trust >= 60 && flags.!fear_human",
       "effects": {
         "flags_add": ["trust_human"]
@@ -56,7 +56,7 @@
     },
     {
       "text": "在窗下叫一声就走",
-      "text_en": "Call once beneath the window, then go",
+      "text_en": "Meow once, then leave",
       "hint": "心软 +10（错过了这扇窗）",
       "hint_en": "Heart +10 (you missed this window)",
       "effects": {

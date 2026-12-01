@@ -41,7 +41,7 @@ static func build(container: GridContainer, header: Label) -> void:
 		var unlocked: bool = eid in GameManager.state.ending_gallery
 		var label := Label.new()
 		label.text = EndingJudge.localized_field(ending, "title") if unlocked else SettingsManager.t("ending.locked")
-		label.tooltip_text = String(ending.get("title", eid))
+		label.tooltip_text = label.text if unlocked else ""
 		label.add_theme_color_override("font_color",
 			Color(0.9, 0.85, 0.7, 1) if unlocked else Color(0.4, 0.35, 0.3, 0.6))
 		label.add_theme_font_size_override("font_size", px)

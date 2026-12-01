@@ -16,6 +16,7 @@ const CONSUMED_KEYS := [
 @onready var gallery_label: Label = $GalleryPanel/GalleryBox/GalleryLabel
 @onready var gallery_container: GridContainer = $GalleryPanel/GalleryBox/GalleryList
 @onready var restart_btn: Button = $RestartButton
+@onready var menu_btn: Button = $MainMenuButton
 
 var ending_id: String = ""
 var ending_info: Dictionary = {}
@@ -23,6 +24,10 @@ var ending_info: Dictionary = {}
 
 func _ready() -> void:
 	restart_btn.pressed.connect(_on_restart_pressed)
+	menu_btn.pressed.connect(_on_menu_pressed)
+	FocusNav.chain([restart_btn, menu_btn], true)
+	for button in [restart_btn, menu_btn]:
+		SceneController.style_action_button(button)
 	SettingsManager.settings_changed.connect(_on_setting_changed)
 	_load_ending()
 	_play_ending_audio()
@@ -33,6 +38,10 @@ func _ready() -> void:
 
 func _on_restart_pressed() -> void:
 	GameManager.restart_run()
+
+
+func _on_menu_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 ## Nine endings, nine different pieces: the card should land on a mood the epilogue was already
@@ -65,9 +74,11 @@ func _relabel() -> void:
 	_apply_font(ending_title, "title")
 	_apply_font(gallery_label, "hud")
 	_apply_font(restart_btn, "button")
+	_apply_font(menu_btn, "button")
 	_apply_rich_font(cat_text, "body")
 	_apply_rich_font(echo_text, "body")
 	restart_btn.text = SettingsManager.t("ending.restart")
+	menu_btn.text = SettingsManager.t("ending.main_menu")
 	ending_title.text = "%s · %s" % [SettingsManager.t("ending.title"), EndingJudge.localized_field(ending_info, "title")]
 	cat_text.text = "[color=#ffd866]%s[/color]\n%s" % [
 		SettingsManager.t("ending.cat_tag"), EndingJudge.localized_field(ending_info, "cat_text")]
@@ -98,8 +109,7 @@ func _load_ending() -> void:
 	ending_id = EndingJudge.judge(GameManager.state, GameManager.endings_data)
 	ending_info = EndingJudge.get_ending_info(ending_id)
 
-	if ending_id != "" and not ending_id in GameManager.state.ending_gallery:
-		GameManager.state.ending_gallery.append(ending_id)
+	StateManager.unlock_ending(ending_id)
 	GameManager.ending_reached.emit(ending_id)
 
 

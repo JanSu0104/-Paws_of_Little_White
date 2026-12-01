@@ -46,10 +46,12 @@ SOFTWARE.
 
 协议全文（法律效力的唯一出处）：<https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans>
 
-**素材生成方式（透明说明）**：`assets/backgrounds/` 的 23 张背景与 `assets/ui/main_menu_cover.png` 的源图是作者用魔搭社区（ModelScope）的
-Qwen-Image-2512 生成源图后，经本仓库 `tools/sprite_process.gd` 只做量化与文字带处理得到的成品；
-生成工具的条款以 ModelScope 页面为准，本仓库在作者有权授权的范围内按本节 CC BY-NC-SA 4.0 授权，
-并在此注明「背景为 AI 生成」这一事实。角色像素图、剧情文本与设计文档为作者创作。
+**素材生成方式（透明说明）**：`assets/backgrounds/` 的 23 张背景中，19 张的源图是作者用魔搭社区（ModelScope）的
+Qwen-Image-2512 生成，其余 4 张（`convenience_store` / `park_bench` / `street_corner` / `building_doorway_night`）
+的源图由 Qoder Desktop 内置的 ImageGen 生成；`assets/ui/main_menu_cover.png`（主菜单封面）的源图由作者提供
+（AI 生成，生成工具未在仓库记录）。所有背景源图均经本仓库 `tools/sprite_process.gd` 只做量化与文字带处理
+得到成品；各生成工具的条款以 ModelScope 页面与 Qoder 服务条款为准，本仓库在作者有权授权的范围内按本节
+CC BY-NC-SA 4.0 授权，并在此注明「背景为 AI 生成」这一事实。角色像素图、剧情文本与设计文档为作者创作。
 
 导出产物（`exports/vX.Y/` 下的可执行文件、`.pck`、`.wasm` 等）内嵌上述两类内容与 Godot 引擎，
 同样适用本节条款；这些二进制不进版本库，需要时按 `exports/README.md` 的流程重新导出。
@@ -65,7 +67,7 @@ Qwen-Image-2512 生成源图后，经本仓库 `tools/sprite_process.gd` 只做�
 | Cubic 11 | Studio Kiora | 免费使用/修改/再分发（含商用） | `assets/fonts/licenses/Cubic11-OFL.txt` |
 | Galmuri 系列 | Lee Minseo | SIL Open Font License 1.1 | `assets/fonts/licenses/Galmuri-LICENSE.txt` |
 | 背景音乐（`audio/bgm/`，15 首） | 见 [docs/音频素材与授权.md](docs/音频素材与授权.md) | CC0 1.0（公共领域贡献） | 原始页面与九项记录见该文档 |
-| 环境声与音效（`audio/sfx/`，15 个） | 见 [docs/音频素材与授权.md](docs/音频素材与授权.md) | CC0 1.0（公共领域贡献） | 原始页面与九项记录见该文档 |
+| 环境声与音效（`audio/sfx/`，21 个 = 5 个循环环境声 + 16 个一次性音效） | 见 [docs/音频素材与授权.md](docs/音频素材与授权.md) | CC0 1.0（公共领域贡献） | 原始页面与九项记录见该文档 |
 | Godot Engine | Juan Linietsky, Ariel Manzur 等 | MIT | <https://godotengine.org> |
 
 按 OFL 1.1 的要求，上述字体文件与其许可证原件必须一起分发，不要在打包或二次分发时删掉

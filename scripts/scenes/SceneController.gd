@@ -12,6 +12,8 @@ const FONT_KINDS := {
 	"DialoguePanel/DialogueText": "body",
 	"DayTimeLabel": "meta",
 	"EchoLabel": "meta",
+	"ContinueButton": "dense",
+	"PauseButton": "dense",
 	"ToastLabel": "hud",
 }
 
@@ -208,6 +210,13 @@ static func choice_style(fill: Color, border: Color) -> StyleBoxFlat:
 	box.content_margin_bottom = 4
 	return box
 
+
+static func style_action_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", choice_style(CHOICE_FILL, CHOICE_BORDER))
+	button.add_theme_stylebox_override("hover", choice_style(CHOICE_FILL_HOVER, CHOICE_BORDER))
+	button.add_theme_stylebox_override("pressed", choice_style(CHOICE_FILL_PRESSED, CHOICE_BORDER))
+	button.add_theme_stylebox_override("focus", choice_style(CHOICE_FILL_HOVER, CHOICE_BORDER))
+
 ## Tint per 回照 camera. The style is data, not prose, so it stays untranslated.
 const ECHO_OVERLAY_COLORS := {
 	"human_pov": Color(1.0, 0.95, 0.8, 0.15),
@@ -225,7 +234,6 @@ var beat_index: int = 0
 var is_waiting_input: bool = false
 var is_showing_choices: bool = false
 
-var _full_text: String = ""
 var _tween: Tween
 
 @onready var background_image: TextureRect = $BackgroundImage
@@ -238,12 +246,20 @@ var _tween: Tween
 @onready var echo_overlay: ColorRect = $EchoOverlay
 @onready var echo_label: Label = $EchoLabel
 @onready var day_time_label: Label = $DayTimeLabel
+@onready var continue_button: Button = $ContinueButton
+@onready var pause_button: Button = $PauseButton
 
 
 func _ready() -> void:
 	scene_finished.connect(_on_scene_finished)
 	SettingsManager.settings_changed.connect(_on_setting_changed)
 	apply_fonts()
+	for button in [continue_button, pause_button]:
+		style_action_button(button)
+	continue_button.set_meta("ui_sfx", "")
+	continue_button.pressed.connect(_advance_dialogue)
+	pause_button.pressed.connect(_open_pause_menu)
+	pause_button.text = SettingsManager.t("pause.title")
 
 	_load_scene_data()
 	if scene_data.is_empty():
@@ -301,13 +317,20 @@ func _on_setting_changed(key: String) -> void:
 	match key:
 		"font_size":
 			apply_fonts()
+			if is_showing_choices:
+				_layout_choices()
 		"language":
-			# Re-read the scene so *_en prose columns, the day/time line and the echo caption
-			# switch in place; the beat counter restarts because line lengths differ.
 			_load_scene_data()
 			_update_meta()
 			_setup_echo_visual()
-			_show_next_beat()
+			apply_fonts()
+			pause_button.text = SettingsManager.t("pause.title")
+			if beat_index > 0 and not beats.is_empty():
+				beat_index = mini(beat_index, beats.size())
+				_present_beat(String(beats[beat_index - 1]))
+				_skip_text_animation()
+			if is_showing_choices:
+				_layout_choices()
 		_:
 			pass
 
@@ -328,9 +351,6 @@ func _load_scene_data() -> void:
 		var variant: Dictionary = variants[variant_key]
 		if _check_variant_condition(String(variant.get("condition", ""))):
 			beats.append_array(_beats_of(variant))
-
-	beat_index = 0
-
 
 ## Prose is authored in Chinese. A scene may ship "beats_en" / "text_en" / "speaker_en"
 ## alongside the Chinese fields; when the English column is absent the Chinese text shows
@@ -507,35 +527,50 @@ func _show_next_beat() -> void:
 
 	var text := String(beats[beat_index])
 	beat_index += 1
+	_present_beat(text)
 
+
+func _present_beat(text: String) -> void:
 	var speaker := _text_of(scene_data, "speaker")
 	speaker_label.text = speaker
 	speaker_label.visible = speaker != ""
-
 	_animate_text(text)
 
 
 func _animate_text(full_text: String) -> void:
-	_full_text = full_text
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
 	is_waiting_input = false
-	dialogue_label.text = ""
+	dialogue_label.text = full_text
+	dialogue_label.visible_characters = 0
+	_update_continue_button()
 
-	var char_count := full_text.length()
+	var char_count := dialogue_label.get_total_character_count()
 	var per_char: float = SettingsManager.typewriter_delay()
-	var duration: float = max(0.3, char_count * per_char)
-	var reveal := func(progress: float) -> void:
-		dialogue_label.text = full_text.substr(0, int(progress * char_count))
-
+	var duration := maxf(0.001, char_count * per_char)
 	_tween = create_tween()
-	_tween.tween_method(reveal, 0.0, 1.0, duration).set_ease(Tween.EASE_OUT)
-	_tween.tween_callback(func() -> void: is_waiting_input = true)
+	_tween.tween_property(dialogue_label, "visible_characters", char_count, duration)
+	_tween.tween_callback(_finish_text_animation)
 
 
 func _skip_text_animation() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
-	dialogue_label.text = _full_text
-	is_waiting_input = true
+	_finish_text_animation()
+
+
+func _finish_text_animation() -> void:
+	dialogue_label.visible_characters = -1
+	is_waiting_input = not is_showing_choices
+	_update_continue_button()
+
+
+func _update_continue_button() -> void:
+	continue_button.visible = not is_showing_choices
+	var key := "scene.reveal_text"
+	if is_waiting_input:
+		key = "scene.show_choices" if beat_index == beats.size() and not current_choices.is_empty() else "scene.continue"
+	continue_button.text = SettingsManager.t(key)
 
 
 ## Shared with tools/ui_check.gd so the capacity test measures the numbers the panel actually
@@ -578,25 +613,13 @@ func _show_choices(choices: Array) -> void:
 	for child in choice_container.get_children():
 		child.queue_free()
 
-	var px := SettingsManager.font_px("button")
-	var button_size := choice_button_size(px)
 	var buttons: Array = []
 
 	for i in choices.size():
-		var choice: Dictionary = choices[i]
 		var button := Button.new()
-		button.text = _text_of(choice, "text")
-		button.custom_minimum_size = button_size
-		button.add_theme_font_size_override("font_size", px)
 		# The frame is part of the button, not a panel behind it: nothing is drawn outside this
 		# rect, so every option (focused or not) shows exactly one white box.
-		button.add_theme_stylebox_override("normal", choice_style(CHOICE_FILL, CHOICE_BORDER))
-		button.add_theme_stylebox_override("hover", choice_style(CHOICE_FILL_HOVER, CHOICE_BORDER))
-		button.add_theme_stylebox_override("pressed", choice_style(CHOICE_FILL_PRESSED, CHOICE_BORDER))
-		button.add_theme_stylebox_override("focus", choice_style(CHOICE_FILL_HOVER, CHOICE_BORDER))
-		var hint := _text_of(choice, "hint")
-		if hint != "":
-			button.tooltip_text = hint
+		style_action_button(button)
 		# Picking an option is a decision, not a menu click; AudioManager's global button hook
 		# reads this meta instead of playing ui_click.
 		button.set_meta("ui_sfx", "ui_confirm")
@@ -609,18 +632,30 @@ func _show_choices(choices: Array) -> void:
 	# arrow keys to follow the list. chain() must run before the panel is visible: grab_focus()
 	# on a hidden Control does nothing and the list then opens with nothing highlighted.
 	FocusNav.chain(buttons)
-	# The box is sized to what actually got built and anchored on the canvas corner, so two
-	# options read as two buttons standing on the bottom edge - nothing is drawn behind them.
-	var separation := float(choice_container.get_theme_constant("separation"))
-	choice_panel.offset_top = choice_panel.offset_bottom - choice_panel_height(
-		choices.size(), px, separation)
+	_layout_choices()
 	choice_panel.visible = true
 	if not buttons.is_empty():
 		(buttons[0] as Control).grab_focus()
 	is_showing_choices = true
 	is_waiting_input = false
-	# Keeps "读档" from landing in the middle of a decision the player has not made yet.
+	_update_continue_button()
 	StateManager.snapshot_before_choice()
+
+
+func _layout_choices() -> void:
+	var px := SettingsManager.font_px("button")
+	for i in current_choices.size():
+		var button := choice_container.get_child(i) as Button
+		var choice: Dictionary = current_choices[i]
+		button.text = _text_of(choice, "text")
+		button.tooltip_text = _text_of(choice, "hint")
+		button.custom_minimum_size = choice_button_size(px)
+		button.add_theme_font_size_override("font_size", px)
+	# The box is sized to what actually got built and anchored on the canvas corner, so two
+	# options read as two buttons standing on the bottom edge - nothing is drawn behind them.
+	var separation := float(choice_container.get_theme_constant("separation"))
+	choice_panel.offset_top = choice_panel.offset_bottom - choice_panel_height(
+		current_choices.size(), px, separation)
 
 
 func _on_choice_pressed(index: int) -> void:
@@ -678,7 +713,19 @@ func _input(event: InputEvent) -> void:
 
 	if is_showing_choices or not event.is_action_pressed("advance"):
 		return
+	if event is InputEventMouseButton:
+		var position_in_viewport: Vector2 = event.position
+		if pause_button.get_global_rect().has_point(position_in_viewport):
+			return
+		if continue_button.visible and continue_button.get_global_rect().has_point(position_in_viewport):
+			return
+	get_viewport().set_input_as_handled()
+	_advance_dialogue()
 
+
+func _advance_dialogue() -> void:
+	if GameManager.is_overlay_open() or is_showing_choices:
+		return
 	if not is_waiting_input:
 		_skip_text_animation()
 		return
@@ -693,18 +740,22 @@ func _open_pause_menu() -> void:
 
 
 func _quick_save() -> void:
-	StateManager.auto_save()
-	GameManager.toast(SettingsManager.t("save.quick_done"))
 	get_viewport().set_input_as_handled()
+	if StateManager.auto_save():
+		GameManager.toast(SettingsManager.t("save.quick_done"))
+	else:
+		GameManager.toast(SettingsManager.t("save.failed"))
+		AudioManager.play_sfx("ui_error")
 
 
 func _quick_load() -> void:
+	get_viewport().set_input_as_handled()
 	if not StateManager.load_auto_save():
-		GameManager.toast(SettingsManager.t("save.quick_none"))
+		var key := "save.unreadable" if StateManager.has_auto_save() else "save.quick_none"
+		GameManager.toast(SettingsManager.t(key))
 		AudioManager.play_sfx("ui_error")
 		return
 	GameManager.goto_scene(String(GameManager.state.meta.scene))
-	get_viewport().set_input_as_handled()
 
 
 func _maybe_autosave() -> void:

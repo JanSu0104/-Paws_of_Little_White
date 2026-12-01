@@ -10,21 +10,37 @@
   "time": "夜",
   "bg": "convenience_store",
   "bgm": "warm",
-  "amb": "purr",
+  "amb": "night",
   "speaker": "小白",
   "speaker_en": "Xiaobai",
   "beats": [
-    "（饱腹后的困意）",
-    "第一次吃饱。",
-    "肚子沉下来，眼皮也跟着沉。",
-    "在哪里睡？"
+    "（便利店后门，夜深了）",
+    "门里的脚步声停了。"
   ],
   "beats_en": [
-    "(Drowsy after a full meal)",
-    "Full for the first time.",
-    "Its belly feels heavy, and its eyelids follow.",
-    "Where to sleep?"
+    "(Behind the convenience store, late at night)",
+    "The footsteps inside have stopped."
   ],
+  "variants": {
+    "ate": {
+      "condition": "flags.met_clerk",
+      "beats": [
+        "肚子里有了点暖意。该找地方睡了。"
+      ],
+      "beats_en": [
+        "Its belly is a little warmer. Time to find somewhere to sleep."
+      ]
+    },
+    "walked_away": {
+      "condition": "flags.!met_clerk",
+      "beats": [
+        "鼻尖还记得火腿肠的气味。该找地方睡了。"
+      ],
+      "beats_en": [
+        "The smell of sausage lingers. Time to find somewhere to sleep."
+      ]
+    }
+  },
   "choices": [
     {
       "text": "回纸箱",

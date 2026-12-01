@@ -90,10 +90,14 @@ exports/
 │   ├── CHANGELOG.md       # 换曲判据（质心/低频占比）/ 循环交叉淡化 / 软化链路 / 摆件
 │   ├── web/               # 9 个 index.*（index.pck 20,054,880）
 │   └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
-└── v2.13/                 # 当前版本（火腿肠配色 + 猫比例 + 结局文字 + 剧情时钟；本版只出 Web）
-    ├── CHANGELOG.md       # 三处修复的实测数字 / 三条新门禁 / 三处剧情问题
-    ├── web/               # 9 个 index.*（index.pck 20,054,992）
-    └── modelscope/        # 上传说明.md（发布物本体仍在仓库根目录 publish/）
+├── v2.13/                 # 火腿肠配色、猫比例、结局文字与剧情时钟（仅 Web）
+│   ├── CHANGELOG.md
+│   ├── web/
+│   └── modelscope/
+└── v2.14/                 # 本地参赛候选
+    ├── CHANGELOG.md
+    ├── windows/  macos/  linux/  web/
+    └── modelscope/        # 上传说明.md（发布物在仓库根目录 publish/）
 
 # 仓库根目录还有一个 publish/（不在 exports/ 下，因为它是「要公开的东西」不是「历史归档」）：
 # 创空间仓库根目录应有的 12 个文件 + SHA256SUMS.txt + .gdignore，
@@ -116,7 +120,7 @@ git 只跟踪 CHANGELOG / README / 上传说明 / 校验和这类文档。规则
 `publish/` 永远由 `tools/make_publish.py` 生成，不要手抄：传之前跑
 `python3 tools/make_publish.py --check`，它会逐字节比对 `exports/vX.Y/web/`、核对
 `GODOT_CONFIG.fileSizes`、确认 `.gdignore` 在位且没有清单之外的多余文件。
-逐步说明在 [exports/v2.13/modelscope/上传说明.md](v2.13/modelscope/上传说明.md)。
+逐步说明在 [v2.14 创空间上传说明](v2.14/modelscope/上传说明.md)。
 
 `exports/.gdignore` 与 `publish/.gdignore` 是给 Godot 导入器看的：导出物是交付品不是项目资源，
 没有这个文件时 Web 导出的三个 PNG（`index.png` / `index.icon.png` / `index.apple-touch-icon.png`）
@@ -294,6 +298,8 @@ pck 里的脚本是编译后的 `.gdc` 字节码，用字节搜 `window_target_f
 
 ## 当前版本
 
+2026-12-01 已在公开创空间以访客身份跑通 v2.14 的开场、第一次选择与自动读档。[网页试玩](https://jansu0104-paws-of-little-white.ms.show)
+
 | 版本 | 状态 | 说明 |
 |------|------|------|
 | v1.0 | ✅ 已完成 | 初始版本，34 场景完整，框架搭建完成（工具：Godot 4.4 编辑器 + 命令行导出；AI 平台：Qoder Desktop AI 编程助手） |
@@ -340,7 +346,8 @@ pck 里的脚本是编译后的 `.gdc` 字节码，用字节搜 `window_target_f
 
 | v2.12 | ✅ 已完成 | **15 首舒缓 BGM + 音效软化 + 2 个剧情音效 + 牛奶碟**（作者 2026-11-30：「背景音乐换为比较舒缓的，不要太沉重」「剧情里的音效，比如咳嗽声天气预报大狗叫声什么的也给补充上」「音效换为偏舒缓阳光的」「剧情里说的东西在素材里也补充上比如火腿肠猫粮等」）。① BGM：15 首全部换新（OpenGameArt CC0），选曲判据是频谱质心与低频占比——旧曲里最沉的三首 `hunger`（0.81 低频）/`danger`（无旋律的持续推）/`ending_dark`（走音钢琴）全部换掉；每首做尾巴 2 s × 开头 2 s 交叉淡化，接缝能量差 ≤ 0.054。② 音效：全部一次性音效过 `highshelf −6 dB @3.5 kHz` + 逐条低通 + 首尾淡入淡出，峰值下调 2–6 dB；新增 `shutter`（三段金属声叠合，s7_06 卷帘门）与 `latch`（s7_03 航空箱扣锁）。③ 摆件：新增 `icon_milk_saucer`（s7_02 的一碟牛奶），摆件表 3 → 4、场景 4 → 5；给 s2_03 加过的伞看过渲染图后撤掉（背景本来就有伞），素材与条目一起删。门禁：静态 **3,905 / 0**、可玩性 **2,169 / 0**、渲染 **27 / 0**、窗口 **162 / 0**、drift 0、`make_publish --check` PASS、可达性 8/9（death 基线未变）。**本版只导出 Web**，pck **20,054,880** 字节（sha256 `d22edbcbd7089fbaa2cd6f96e3b7c8dd96ddb6c9ae684f961952f515c6af73cc`，**−1,427,712** = BGM 20.8 → 16.1 MB，音效 +24 KB、摆件 +1 KB 抵不过）。**线上创空间仍是 v2.11**，上传由作者本人执行。ModelScope 上传包与逐步说明在 `exports/v2.12/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 渲染截图 + `ffmpeg`/`oggenc` 做响度归一与循环交叉淡化 + `Pillow` 画摆件 + Python 3 做发布对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。上传与部署由用户本人在 ModelScope 账号内执行） |
 
-| v2.13 | ✅ 已完成 | **当前版本：火腿肠配色 + 猫比例 + 结局文字 + 剧情时钟**（作者 2026-11-30 看到线上截图后提三件事：「火腿肠的素材颜色有点问题」「这个猫太小了，加大一点」「再检查一遍游戏顺序与剧情。把这些文字显示问题修复」）。① 火腿肠：半根肠原来错用角色色板的**内耳粉**与**嘴粉**（给小白的肉垫与鼻头用的），新增色板第 10 色 `#B4553F` 重画——肠身红棕、右端竖直切面、粉色只留切面。② 猫比例：`s4_03`（公园长椅）原来是 `far` 档 128px，而那张背景是长椅在前景的近景构图，`depth` 改 `near` 192px，与另外 21 个近景场景一致。③ 文字：结局卡在 `large`（48px）下**九张全部溢出**（实测 196px 框只装 46 字，`street_bond` 回照 54 字），`EndingSceneController.CARD_BODY_MAX_PX = 36` 封顶；结局图鉴格子 112×60 装不下两行 24px（需 64px），且 `autowrap_mode` 是 `WORD_SMART`（中文无空格 → 找不到断点就放弃），改 `ARBITRARY` + 格高 68。④ 剧情复查三条真问题：`s4_05` 标第 5 天夜而 `s5_01` 是第 5 天白天（**时钟倒退**）→ 改回第 4 天夜；`s1_01` 正文先演了「它探出头」再问「探出头/缩回箱底」→ 改为停在箱内；`s3_04` 首拍写死「（巷口…）」但 `s3_03` 的两条分支一条在便利店后门 → 改为不指定地点。⑤ 新增三条门禁：`_test_ending_fit()`（每档字号 × 九张卡量内容高）、`_test_ending_gallery()` 扩写（格子折行高 ≤ 格高 + 必须 `ARBITRARY`）、`_test_story_clock()`（按幕序 `day×10+时段rank` 不许倒退 + 第七幕必须都在第 7 天）。门禁：静态 **4,215 / 0**（+310）、可玩性 **2,169 / 0**、渲染 **27 / 0**、窗口 **162 / 0**、drift 0、`make_publish --check` PASS。**本版只导出 Web**，pck **20,054,992** 字节（sha256 `8cb4dbdb2ba5decb8c8a098e868c30e2433fb7d949e8f46b51f938e725295986`，**+112** = 摆件重编码 + 三处 JSON + 两个脚本）。**线上创空间仍是 v2.12**，上传由作者本人执行。ModelScope 上传包与逐步说明在 `exports/v2.13/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 渲染截图 + `Pillow` 重绘摆件 + Python 3 做发布对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。上传与部署由用户本人在 ModelScope 账号内执行） |
+| v2.13 | ✅ 已完成 | **火腿肠配色 + 猫比例 + 结局文字 + 剧情时钟**（作者 2026-11-30 看到线上截图后提三件事：「火腿肠的素材颜色有点问题」「这个猫太小了，加大一点」「再检查一遍游戏顺序与剧情。把这些文字显示问题修复」）。① 火腿肠：半根肠原来错用角色色板的**内耳粉**与**嘴粉**（给小白的肉垫与鼻头用的），新增色板第 10 色 `#B4553F` 重画——肠身红棕、右端竖直切面、粉色只留切面。② 猫比例：`s4_03`（公园长椅）原来是 `far` 档 128px，而那张背景是长椅在前景的近景构图，`depth` 改 `near` 192px，与另外 21 个近景场景一致。③ 文字：结局卡在 `large`（48px）下**九张全部溢出**（实测 196px 框只装 46 字，`street_bond` 回照 54 字），`EndingSceneController.CARD_BODY_MAX_PX = 36` 封顶；结局图鉴格子 112×60 装不下两行 24px（需 64px），且 `autowrap_mode` 是 `WORD_SMART`（中文无空格 → 找不到断点就放弃），改 `ARBITRARY` + 格高 68。④ 剧情复查三条真问题：`s4_05` 标第 5 天夜而 `s5_01` 是第 5 天白天（**时钟倒退**）→ 改回第 4 天夜；`s1_01` 正文先演了「它探出头」再问「探出头/缩回箱底」→ 改为停在箱内；`s3_04` 首拍写死「（巷口…）」但 `s3_03` 的两条分支一条在便利店后门 → 改为不指定地点。⑤ 新增三条门禁：`_test_ending_fit()`（每档字号 × 九张卡量内容高）、`_test_ending_gallery()` 扩写（格子折行高 ≤ 格高 + 必须 `ARBITRARY`）、`_test_story_clock()`（按幕序 `day×10+时段rank` 不许倒退 + 第七幕必须都在第 7 天）。门禁：静态 **4,215 / 0**（+310）、可玩性 **2,169 / 0**、渲染 **27 / 0**、窗口 **162 / 0**、drift 0、`make_publish --check` PASS。**本版只导出 Web**，pck **20,054,992** 字节（sha256 `8cb4dbdb2ba5decb8c8a098e868c30e2433fb7d949e8f46b51f938e725295986`，**+112** = 摆件重编码 + 三处 JSON + 两个脚本）。**线上创空间仍是 v2.12**，上传由作者本人执行。ModelScope 上传包与逐步说明在 `exports/v2.13/modelscope/`（工具：Godot 4.4.stable headless 导出 Web + `--windowed` 渲染截图 + `Pillow` 重绘摆件 + Python 3 做发布对账与 sha256；AI 平台：DeepSeek Harness（deepseek-flash）。上传与部署由用户本人在 ModelScope 账号内执行） |
+| v2.14 | 本地参赛候选 | 修正主菜单续玩、图鉴持久化和多语言选项，补齐上手操作并复跑全部可达结局。四平台本地导出，已验证 macOS 独立应用启动及 Edge Web 交互。见 [更新日志](v2.14/CHANGELOG.md)。工具为 Godot 4.4.stable、Python 3、Node.js、Edge Chromium DevTools Protocol 和 macOS 命令行，AI 平台为 OpenAI Codex。 |
 
 > v1.0 / v1.1 / v1.3 的工具与 AI 平台信息为按本次规范补记。
 
@@ -404,13 +411,13 @@ chmod +x 小白流浪猫生存物语.x86_64
 - 9 个文件**必须同前缀、同目录**（`index.*`）：`index.html` 里的 `GODOT_CONFIG.executable`
   写死了 `index`，改名字或分子目录就是 404
 - 合计约 65 MB（v2.7 起；v1.9–v2.6 约 45 MB，v1.8 约 44 MB），其中 `index.wasm`
-  43,682,606 字节；`index.pck` **20,054,992**（v2.12 换曲后音频降到约 18 MB、v2.13 只动了摆件与文本；v2.11 为 21,482,592；
+  43,682,606 字节；`index.pck` 大小见下方包体记录（v2.12 换曲后音频降到约 18 MB；v2.11 为 21,482,592；
   v1.8 是 2,014,368，pck 瘦身见 v1.9 CHANGELOG）。托管时这两个大文件走 Git LFS（`publish/.gitattributes`）
 - `variant/thread_support=false`，所以**不需要** COOP/COEP 跨源隔离头，普通静态托管即可
 - 魔搭创空间（`static` SDK，服务仓库根目录 `index.html`）：上传源文件就是仓库根目录的
   **`publish/`** 这一个目录（理由与内容清单见上方「文件夹结构」，不要手抄）。
   逐步上传说明、`shasum` 校验、部署后用 `curl` 分辨线上 serve 哪一份的命令，都在
-  `exports/v2.13/modelscope/上传说明.md`（机制的完整叙述以 `exports/v2.0/` 那份为出处，
+  [v2.14 上传说明](v2.14/modelscope/上传说明.md)（机制的完整叙述以 `exports/v2.0/` 那份为出处，
   每版只更新变动的字节数与哈希）
 - 上传与部署由用户本人在 ModelScope 账号内执行，开发侧只出文件与步骤
 - 网页版与桌面版的行为差异以 [AGENTS.md「已知限制」](../AGENTS.md) 为唯一出处，要点：
@@ -419,7 +426,7 @@ chmod +x 小白流浪猫生存物语.x86_64
   其余（字号 / 音量 / 语言 / 打字机 / 自动存档 / 键位）一致
 
 ### 包体大小（v1.6 起）
-pck **20,054,992 字节（约 19.1 MB，v2.13，本版只出 Web）**；v2.12 是 20,054,880 字节（约 19.1 MB）；v2.11 是 21,482,592 字节（约 20.5 MB）；v2.10 是 21,470,096 字节（约 20.5 MB）；v2.9 是 21,458,432 字节（约 20.5 MB）；v2.8 是
+PCK 当前为 **20,076,192 字节（v2.14，四平台一致）**。v2.13 为 20,054,992 字节；v2.12 是 20,054,880 字节（约 19.1 MB）；v2.11 是 21,482,592 字节（约 20.5 MB）；v2.10 是 21,470,096 字节（约 20.5 MB）；v2.9 是 21,458,432 字节（约 20.5 MB）；v2.8 是
 21,479,760 字节（约 20.5 MB，四平台逐字节相同）；v2.7 是
 21,408,064 字节（约 20.4 MB）、v2.6 是
 1,371,632 字节（约 1.31 MB）、v2.5 是
@@ -455,6 +462,7 @@ pck **20,054,992 字节（约 19.1 MB，v2.13，本版只出 Web）**；v2.12 �
 | v2.11 | **21,482,592** | **+12,496 字节（+0.06%）**：34 个场景 JSON 的 `beats_en` / 变体英文 / `text_en` / `hint_en` / `speaker_en`（约 1,400 个英文词）+ `SceneController.gdc` 的英文正文 36px 封顶与 `hint_en` 消费登记；**本版只导出 Web**，桌面三平台未导出 |
 | v2.12 | **20,054,880** | **−1,427,712 字节（−6.6%）**：15 首 BGM 全部换新（20.8 MB → 16.1 MB，新曲更短更安静，同 `oggenc -q 1` 编码后更小）+ 音效软化重编码 + `shutter`/`latch` 两个新音效（约 +24 KB）+ `icon_milk_saucer` 摆件（约 +1 KB）；**本版只导出 Web**，桌面三平台未导出 |
 | v2.13 | **20,054,992** | **+112 字节（+0.0006%）**：`icon_sausage_half.png` 重画后重编码（色数 6、仍是 32×32）+ `s1_01` / `s3_04` / `s4_05` 三个场景 JSON 的文本与 `day` 改动+ `EndingSceneController.gdc` 的字号封顶 + `EndingGalleryUI.gdc` 的格高与折行改动；**本版只导出 Web**，桌面三平台未导出 |
+| v2.14 | **20,076,192** | **+21,200 字节**。四平台字节一致。完整散列与索引核对见 [更新日志](v2.14/CHANGELOG.md)。 |
 
 v1.0→v1.6 每版涨约 0.3–0.4 MB 而没有任何新素材，原因是 `export_filter="all_resources"`
 会把 `res://` 下能被导入的文件全部打包——包括 `exports/` 里历次导出的 macOS `icon.icns`，

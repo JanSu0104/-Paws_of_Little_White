@@ -19,11 +19,12 @@ const CHOICE_EFFECT_KEYS := ["vars", "npc", "flags_add", "flags_remove"]
 ## Shown on the main menu and written into saves as the release this build came from. The
 ## save-format number lives in state.meta.version and the settings file has its own
 ## SCHEMA_VERSION; bumping one says nothing about the others.
-const GAME_VERSION := "2.13"
+const GAME_VERSION := "2.14"
 
 var state: Dictionary = {
 	"meta": {
 		"version": GAME_VERSION,
+		"run_id": "",
 		"act": 1,
 		"scene": "s1_01",
 		"cam": "cat",
@@ -144,6 +145,9 @@ func open_overlay(path: String, props: Dictionary = {}) -> Control:
 		return null
 	for key in props:
 		panel.set(key, props[key])
+	var previous_focus := get_viewport().gui_get_focus_owner()
+	if previous_focus != null:
+		panel.set_meta("previous_focus", weakref(previous_focus))
 	root.add_child(panel)
 	_overlays.append(panel)
 	overlays_changed.emit(true)
@@ -158,6 +162,11 @@ func close_top_overlay() -> void:
 	var panel: Control = _overlays.pop_back()
 	if is_instance_valid(panel):
 		panel.queue_free()
+		if panel.has_meta("previous_focus"):
+			var previous_focus := panel.get_meta("previous_focus") as WeakRef
+			var control := previous_focus.get_ref() as Control
+			if is_instance_valid(control) and control.is_visible_in_tree() and not control.is_queued_for_deletion():
+				control.grab_focus()
 	overlays_changed.emit(not _overlays.is_empty())
 
 
@@ -295,6 +304,8 @@ func _scale_fitting(area: Vector2i) -> int:
 	return clamp(factor, 0, MAX_PIXEL_SCALE)
 
 func reset_state():
+	state.meta.version = GAME_VERSION
+	state.meta.run_id = ""
 	state.meta.act = 1
 	state.meta.scene = "s1_01"
 	state.meta.cam = "cat"
@@ -310,6 +321,7 @@ func reset_state():
 
 func start_new_game():
 	reset_state()
+	state.meta.run_id = "%s/%d" % [str(Time.get_unix_time_from_system()), Time.get_ticks_usec()]
 	game_started.emit()
 
 

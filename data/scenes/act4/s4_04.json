@@ -10,15 +10,33 @@
   "beats": [
     "（从窗后看下去，公园很小）",
     "老奶奶蹲在公园喂猫。",
-    "窗后的人第一次看到她。",
-    "也看到那只白猫在她脚边蹭。"
+    "窗后的人第一次看到她。"
   ],
   "beats_en": [
     "(From the window, the park looks small)",
     "The old woman crouches in the park, feeding the cats.",
-    "The person behind the window sees her for the first time.",
-    "And sees the white cat rubbing against her feet."
+    "The person behind the window sees her for the first time."
   ],
+  "variants": {
+    "approached": {
+      "condition": "flags.trust_granny",
+      "beats": [
+        "她伸着手。白猫凑了过去。"
+      ],
+      "beats_en": [
+        "She holds out her hand. The white cat comes closer."
+      ]
+    },
+    "ran_away": {
+      "condition": "flags.!trust_granny",
+      "beats": [
+        "白猫从长椅旁跑开。她的手还伸着。"
+      ],
+      "beats_en": [
+        "The white cat bolts past the bench. Her hand is still open."
+      ]
+    }
+  },
   "choices": [],
   "next": "s4_05"
 }

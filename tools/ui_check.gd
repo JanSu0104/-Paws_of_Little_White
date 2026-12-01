@@ -83,7 +83,7 @@ const FLAG_HINT_LABELS := {
 	"cat_leader": "猫群开始听你的",
 	"leave_urge": "想离开这座城市",
 	"granny_adopted": "她愿意带你回家",
-	"trust_human": "她让你进了屋",
+	"trust_human": "窗后的人让你进了屋",
 	"missed": "错过了这扇窗",
 }
 ## A hint is player-facing text, so an internal identifier in it is a leak even when the disclosure
@@ -104,6 +104,9 @@ var failures: PackedStringArray = []
 
 
 func _ready() -> void:
+	var gallery_path := StateManager.ENDING_GALLERY_PATH
+	var had_gallery := FileAccess.file_exists(gallery_path)
+	var original_gallery := FileAccess.get_file_as_string(gallery_path) if had_gallery else ""
 	await _test_project_scaling()
 	await _test_export_presets()
 	await _test_scripts_parse()
@@ -141,6 +144,10 @@ func _ready() -> void:
 	await _test_ending_fit()
 	await _test_ending_gallery()
 
+	if had_gallery:
+		_write_raw(gallery_path, original_gallery)
+	elif FileAccess.file_exists(gallery_path):
+		DirAccess.remove_absolute(gallery_path)
 	for f in failures:
 		print("FAIL  ", f)
 	print("SUMMARY  checks=%d  failures=%d" % [checks, failures.size()])
@@ -821,6 +828,21 @@ func _test_save_files() -> void:
 	expect(not GameManager.state.vars.has("mystery"), "an unknown var leaked into the state")
 	expect(GameManager.state.flags is Array, "a non-array flags field should fall back to []")
 
+	var scene_before := String(GameManager.state.meta.scene)
+	_write_raw(PROBE_SAVE, '{"state": {"meta": {"scene": "missing"}, "vars": {"trust": 99}}}')
+	expect(not StateManager._read_and_apply(PROBE_SAVE, true), "a save pointing to a missing scene reported success")
+	expect(GameManager.state.meta.scene == scene_before and GameManager.state.vars.trust == 7,
+		"rejecting a save should leave the current run intact")
+	_write_raw(PROBE_SAVE, '{"meta": {"scene": "s1_01"}, "vars": {"trust": [], "health": 125}}')
+	expect(StateManager._read_and_apply(PROBE_SAVE, true, true), "a legacy snapshot should still load")
+	expect(GameManager.state.vars.trust == 7 and GameManager.state.vars.health == 100,
+		"invalid stat types and out-of-range values should not reach the live state")
+	GameManager.start_new_game()
+	expect(not StateManager._read_and_apply(PROBE_SAVE, true, true),
+		"a fresh run should not roll back into a previous run")
+	expect(StateManager._write_state(PROBE_SAVE), "saving over an existing file failed")
+	expect(StateManager._read_and_apply(PROBE_SAVE, true, true), "the new snapshot should belong to the current run")
+
 	_write_raw(PROBE_SAVE, "this is not json")
 	expect(not StateManager._read_and_apply(PROBE_SAVE), "a corrupt save reported success")
 	DirAccess.remove_absolute(PROBE_SAVE)
@@ -1486,7 +1508,7 @@ func _test_template_scene() -> void:
 
 	for node_path in ["DialoguePanel", "DialoguePanel/SpeakerName", "DialoguePanel/DialogueText",
 			"ChoicePanel", "ChoicePanel/ChoiceList", "EchoOverlay", "EchoLabel", "DayTimeLabel",
-			"StatusPanel", "ToastLabel"]:
+		"StatusPanel", "ToastLabel", "ContinueButton", "PauseButton"]:
 		expect(scene.get_node_or_null(node_path) != null, "scene s1_01 missing node %s" % node_path)
 
 	var dialogue := scene.get_node_or_null("DialoguePanel/DialogueText") as RichTextLabel
@@ -1900,7 +1922,7 @@ func _check_status_capacity(scene: Node, label: String) -> void:
 func _check_layout_boxes(scene: Node, label: String) -> void:
 	var rects := {}
 	for node_name in ["StatusPanel", "DayTimeLabel", "EchoLabel", "CatSprite",
-			"DialoguePanel", "ChoicePanel", "ToastLabel"]:
+			"DialoguePanel", "ChoicePanel", "ToastLabel", "ContinueButton", "PauseButton"]:
 		var control := scene.get_node_or_null(node_name) as Control
 		if control == null:
 			continue
@@ -1916,6 +1938,8 @@ func _check_layout_boxes(scene: Node, label: String) -> void:
 	var echo: Rect2 = rects.get("EchoLabel", Rect2())
 	var choices: Rect2 = rects.get("ChoicePanel", Rect2())
 	var toast: Rect2 = rects.get("ToastLabel", Rect2())
+	var next: Rect2 = rects.get("ContinueButton", Rect2())
+	var pause: Rect2 = rects.get("PauseButton", Rect2())
 	# An empty Rect2() has no area, so `intersects` stays false for absent nodes.
 	expect(not status.intersects(dialogue), "%s: StatusPanel overlaps DialoguePanel" % label)
 	expect(not status.intersects(choices), "%s: StatusPanel overlaps ChoicePanel" % label)
@@ -1924,6 +1948,9 @@ func _check_layout_boxes(scene: Node, label: String) -> void:
 	expect(not day_time.intersects(dialogue), "%s: DayTimeLabel overlaps DialoguePanel" % label)
 	expect(not day_time.intersects(echo), "%s: DayTimeLabel overlaps EchoLabel" % label)
 	expect(not echo.intersects(toast), "%s: EchoLabel overlaps ToastLabel" % label)
+	expect(not pause.intersects(echo) and not pause.intersects(toast),
+		"%s: PauseButton overlaps another control" % label)
+	expect(not next.intersects(dialogue), "%s: ContinueButton overlaps DialoguePanel" % label)
 	expect(not toast.intersects(dialogue), "%s: ToastLabel overlaps DialoguePanel" % label)
 	expect(not choices.intersects(dialogue.grow(-2.0)), "%s: ChoicePanel overlaps DialoguePanel" % label)
 	if choices.size.x > 0.0 and dialogue.size.x > 0.0:
@@ -2096,6 +2123,11 @@ func _test_save_panel() -> void:
 				"a save row runs off the canvas (%s)" % str(row.get_global_rect()))
 		expect(buttons == StateManager.MAX_SAVE_SLOTS * 2 + 1,
 			"the load list built %d buttons, expected %d" % [buttons, StateManager.MAX_SAVE_SLOTS * 2 + 1])
+		var close := load_panel.get_node_or_null("CloseButton") as Button
+		var title := load_panel.get_node_or_null("TitleLabel") as Label
+		expect(close != null and title != null and not close.get_global_rect().intersects(title.get_global_rect())
+			and not close.get_global_rect().intersects(rows.get_global_rect()),
+			"the save/load return button is missing or overlaps the panel")
 	_check_fonts(load_panel, "save_load")
 	await _release(load_panel)
 
@@ -2498,6 +2530,8 @@ func _test_english_fit() -> void:
 	var width := 560.0
 	var height := 144.0
 	var px := 36
+	var frame := SceneControllerScript.choice_style(SceneControllerScript.CHOICE_FILL, SceneControllerScript.CHOICE_BORDER)
+	var choice_width := SceneControllerScript.CHOICE_WIDTH - frame.get_minimum_size().x
 	for entry in GameManager.scenes_data.values():
 		var scene: Dictionary = entry
 		var lines: Array = scene.get("beats_en", [])
@@ -2512,6 +2546,12 @@ func _test_english_fit() -> void:
 				expect(size.y <= height,
 					"%s: 英文变体正文 %dpx 折行后高 %.0f，超过对白框 %.0f：\"%s\""
 					% [String(scene.get("id", "?")), px, size.y, height, String(line)])
+		for choice in scene.get("choices", []) as Array:
+			var label := String(choice.get("text_en", choice.get("text", "")))
+			var needed := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x
+			expect(needed <= choice_width,
+				"%s: 英文选项 '%s' 宽 %.0fpx，按钮只装得下 %.0fpx"
+				% [String(scene.get("id", "?")), label, needed, choice_width])
 
 ## The ending card is two fixed-height paragraphs, so a step that does not fit does not grow the
 ## box - it silently drops the last line. That is exactly what shipped in v2.11 and v2.12: at
